@@ -149,4 +149,22 @@ export class PrismaEventRepository implements IEventRepository {
       throw error;
     }
   }
+
+  async delete(id: string): Promise<void> {
+    try {
+      await this.prisma.event.delete({
+        where: { id },
+      });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError) {
+        if (error.code === "P2025") {
+          throw new NotFoundError("Event not found");
+        }
+        if (error.code === "P2003" || error.code === "P2014") {
+          throw new ConflictError("Cannot delete event with existing bookings");
+        }
+      }
+      throw error;
+    }
+  }
 }

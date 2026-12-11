@@ -50,4 +50,5 @@ export interface IEventRepository {
   search(filter: SearchEventsRepoFilter): Promise<EventRecord[]>;
   create(input: CreateEventRecordInput): Promise<EventRecord>;
   update(id: string, input: UpdateEventRecordInput): Promise<EventRecord>;
+  delete(id: string): Promise<void>;
 }

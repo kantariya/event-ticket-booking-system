@@ -140,5 +140,16 @@ export function createEventRouter(
     }
   );
 
+  router.delete(
+    "/:id",
+    requireAdmin,
+    validate({ params: eventIdParamsSchema }),
+    async (_req, res) => {
+      const { params } = getValidated<unknown, EventIdParams>(res);
+      await eventService.deleteEvent(params.id);
+      res.status(204).send();
+    }
+  );
+
   return router;
 }

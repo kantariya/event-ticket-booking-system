@@ -126,4 +126,13 @@ export class EventService {
 
     return toEventDto(updated);
   }
+
+  async deleteEvent(id: string): Promise<void> {
+    const existing = await this.eventRepository.findById(id);
+    if (!existing) {
+      throw new NotFoundError("Event not found");
+    }
+
+    await this.eventRepository.delete(id);
+  }
 }
