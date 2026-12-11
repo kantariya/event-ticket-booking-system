@@ -38,6 +38,10 @@ export function createApp() {
   app.use("/api/events", createEventRouter(eventService, bookingService, tokenService));
   app.use("/api/bookings", createBookingRouter(bookingService, tokenService));
 
+  app.use((_req, res) => {
+    res.status(404).json({ message: "Route not found" });
+  });
+
   app.use(errorHandler);
 
   return app;
