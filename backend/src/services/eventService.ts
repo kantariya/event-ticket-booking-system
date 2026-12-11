@@ -127,6 +127,15 @@ export class EventService {
     return toEventDto(updated);
   }
 
+  async addSeats(id: string, seats: number): Promise<EventDto> {
+    if (!Number.isInteger(seats) || seats < 1) {
+      throw new BadRequestError("Seats must be a positive whole number");
+    }
+
+    const updated = await this.eventRepository.addSeats(id, seats);
+    return toEventDto(updated);
+  }
+
   async deleteEvent(id: string): Promise<void> {
     const existing = await this.eventRepository.findById(id);
     if (!existing) {

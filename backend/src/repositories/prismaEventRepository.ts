@@ -150,6 +150,26 @@ export class PrismaEventRepository implements IEventRepository {
     }
   }
 
+  async addSeats(id: string, seats: number): Promise<EventRecord> {
+    try {
+      const updated = await this.prisma.event.update({
+        where: { id },
+        data: {
+          seatsAvailable: { increment: seats },
+        },
+      });
+      return mapPrismaEvent(updated);
+    } catch (error) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === "P2025"
+      ) {
+        throw new NotFoundError("Event not found");
+      }
+      throw error;
+    }
+  }
+
   async delete(id: string): Promise<void> {
     try {
       await this.prisma.event.delete({

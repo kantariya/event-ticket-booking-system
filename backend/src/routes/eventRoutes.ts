@@ -100,9 +100,19 @@ const bookTicketsBodySchema = z
   })
   .strict();
 
+const addSeatsBodySchema = z
+  .object({
+    seats: z
+      .number()
+      .int("Seats must be a whole number")
+      .min(1, "Seats must be at least 1"),
+  })
+  .strict();
+
 type CreateEventBody = z.infer<typeof createEventBodySchema>;
 type UpdateEventBody = z.infer<typeof updateEventBodySchema>;
 type BookTicketsBody = z.infer<typeof bookTicketsBodySchema>;
+type AddSeatsBody = z.infer<typeof addSeatsBodySchema>;
 type EventIdParams = z.infer<typeof eventIdParamsSchema>;
 type SearchEventsQuery = z.infer<typeof searchEventsQuerySchema>;
 
@@ -174,6 +184,17 @@ export function createEventRouter(
         body.tickets
       );
       res.status(201).json(booking);
+    }
+  );
+
+  router.post(
+    "/:id/add-seats",
+    requireAdmin,
+    validate({ params: eventIdParamsSchema, body: addSeatsBodySchema }),
+    async (_req, res) => {
+      const { params, body } = getValidated<AddSeatsBody, EventIdParams>(res);
+      const event = await eventService.addSeats(params.id, body.seats);
+      res.status(200).json(event);
     }
   );
 
