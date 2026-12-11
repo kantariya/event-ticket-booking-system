@@ -1,4 +1,5 @@
 import type { NextFunction, Request, Response } from "express";
+import { ForbiddenError, UnauthorizedError } from "../domain/errors.js";
 import type { UserRole } from "../domain/models.js";
 import type { ITokenService } from "../services/tokenService.js";
 
@@ -15,16 +16,40 @@ declare global {
   }
 }
 
-export function authenticate(_tokenService: ITokenService) {
-  return (_req: Request, _res: Response, next: NextFunction): void => {
+export function authenticate(tokenService: ITokenService) {
+  return (req: Request, _res: Response, next: NextFunction): void => {
+    const authHeader = req.headers.authorization;
+    if (!authHeader || !authHeader.startsWith("Bearer ")) {
+      throw new UnauthorizedError("Authentication token is required");
+    }
+
+    const token = authHeader.slice("Bearer ".length).trim();
+    if (!token) {
+      throw new UnauthorizedError("Authentication token is required");
+    }
+
+    const payload = tokenService.verify(token);
+    req.user = {
+      id: payload.userId,
+      role: payload.role,
+    };
+
     next();
   };
 }
 
 export function requireAdmin(
-  _req: Request,
+  req: Request,
   _res: Response,
   next: NextFunction
 ): void {
+  if (!req.user) {
+    throw new UnauthorizedError("Authentication required");
+  }
+
+  if (req.user.role !== "ADMIN") {
+    throw new ForbiddenError("Admin access required");
+  }
+
   next();
 }
