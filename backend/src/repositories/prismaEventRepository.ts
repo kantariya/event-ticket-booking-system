@@ -1,0 +1,54 @@
+import { Prisma, type Event as PrismaEvent, type PrismaClient } from "@prisma/client";
+import { ConflictError } from "../domain/errors.js";
+import type { EventRecord } from "../domain/models.js";
+import type { CreateEventRecordInput, IEventRepository } from "./interfaces.js";
+
+export function mapPrismaEvent(record: PrismaEvent): EventRecord {
+  return {
+    id: record.id,
+    eventCode: record.eventCode,
+    name: record.name,
+    venue: record.venue,
+    category: record.category,
+    dateTime: record.dateTime,
+    ticketPriceCents: record.ticketPrice,
+    seatsAvailable: record.seatsAvailable,
+    createdAt: record.createdAt,
+  };
+}
+
+export class PrismaEventRepository implements IEventRepository {
+  constructor(private readonly prisma: PrismaClient) {}
+
+  async findByEventCode(eventCode: string): Promise<EventRecord | null> {
+    const found = await this.prisma.event.findUnique({
+      where: { eventCode },
+    });
+    return found ? mapPrismaEvent(found) : null;
+  }
+
+  async create(input: CreateEventRecordInput): Promise<EventRecord> {
+    try {
+      const created = await this.prisma.event.create({
+        data: {
+          eventCode: input.eventCode,
+          name: input.name,
+          venue: input.venue,
+          category: input.category,
+          dateTime: input.dateTime,
+          ticketPrice: input.ticketPriceCents,
+          seatsAvailable: input.seatsAvailable,
+        },
+      });
+      return mapPrismaEvent(created);
+    } catch (error) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === "P2002"
+      ) {
+        throw new ConflictError("Event code already exists");
+      }
+      throw error;
+    }
+  }
+}
