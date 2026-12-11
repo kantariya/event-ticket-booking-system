@@ -64,6 +64,14 @@ export interface BookingDto {
   bookedAt: Date;
 }
 
+export interface BookingWithEventRecord extends BookingRecord {
+  event: EventRecord;
+}
+
+export interface BookingWithEventDto extends BookingDto {
+  event: EventDto;
+}
+
 export function toSafeUser(user: UserRecord): SafeUser {
   return {
     id: user.id,
@@ -97,5 +105,14 @@ export function toBookingDto(booking: BookingRecord): BookingDto {
     totalPrice: fromMinorUnits(booking.totalPriceCents),
     status: booking.status,
     bookedAt: booking.bookedAt,
+  };
+}
+
+export function toBookingWithEventDto(
+  booking: BookingWithEventRecord
+): BookingWithEventDto {
+  return {
+    ...toBookingDto(booking),
+    event: toEventDto(booking.event),
   };
 }

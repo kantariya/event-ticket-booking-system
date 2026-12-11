@@ -1,5 +1,6 @@
 import type {
   BookingRecord,
+  BookingWithEventRecord,
   EventRecord,
   UserRecord,
   UserRole,
@@ -68,4 +69,5 @@ export interface BookTicketsInput {
 
 export interface IBookingRepository {
   bookTickets(input: BookTicketsInput): Promise<BookingRecord>;
+  findByUserId(userId: string): Promise<BookingWithEventRecord[]>;
 }

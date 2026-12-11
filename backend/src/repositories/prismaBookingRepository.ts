@@ -1,7 +1,11 @@
 import type { Booking as PrismaBooking, PrismaClient } from "@prisma/client";
 import { BadRequestError, NotFoundError } from "../domain/errors.js";
-import type { BookingRecord } from "../domain/models.js";
+import type {
+  BookingRecord,
+  BookingWithEventRecord,
+} from "../domain/models.js";
 import type { BookTicketsInput, IBookingRepository } from "./interfaces.js";
+import { mapPrismaEvent } from "./prismaEventRepository.js";
 
 export function mapPrismaBooking(record: PrismaBooking): BookingRecord {
   return {
@@ -63,5 +67,18 @@ export class PrismaBookingRepository implements IBookingRepository {
 
       return mapPrismaBooking(created);
     });
+  }
+
+  async findByUserId(userId: string): Promise<BookingWithEventRecord[]> {
+    const records = await this.prisma.booking.findMany({
+      where: { userId },
+      include: { event: true },
+      orderBy: { bookedAt: "desc" },
+    });
+
+    return records.map((record) => ({
+      ...mapPrismaBooking(record),
+      event: mapPrismaEvent(record.event),
+    }));
   }
 }

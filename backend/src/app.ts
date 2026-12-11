@@ -8,6 +8,7 @@ import { PrismaBookingRepository } from "./repositories/prismaBookingRepository.
 import { PrismaEventRepository } from "./repositories/prismaEventRepository.js";
 import { PrismaUserRepository } from "./repositories/prismaUserRepository.js";
 import { createAuthRouter } from "./routes/authRoutes.js";
+import { createBookingRouter } from "./routes/bookingRoutes.js";
 import { createEventRouter } from "./routes/eventRoutes.js";
 import { AuthService } from "./services/authService.js";
 import { BookingService } from "./services/bookingService.js";
@@ -35,6 +36,7 @@ export function createApp() {
 
   app.use("/api/auth", createAuthRouter(authService));
   app.use("/api/events", createEventRouter(eventService, bookingService, tokenService));
+  app.use("/api/bookings", createBookingRouter(bookingService, tokenService));
 
   app.use(errorHandler);
 

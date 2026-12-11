@@ -1,5 +1,10 @@
 import { BadRequestError } from "../domain/errors.js";
-import { toBookingDto, type BookingDto } from "../domain/models.js";
+import {
+  toBookingDto,
+  toBookingWithEventDto,
+  type BookingDto,
+  type BookingWithEventDto,
+} from "../domain/models.js";
 import type { IBookingRepository } from "../repositories/interfaces.js";
 
 export class BookingService {
@@ -23,5 +28,10 @@ export class BookingService {
     });
 
     return toBookingDto(booking);
+  }
+
+  async getUserBookings(userId: string): Promise<BookingWithEventDto[]> {
+    const bookings = await this.bookingRepository.findByUserId(userId);
+    return bookings.map(toBookingWithEventDto);
   }
 }
