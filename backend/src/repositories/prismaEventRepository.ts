@@ -1,7 +1,11 @@
 import { Prisma, type Event as PrismaEvent, type PrismaClient } from "@prisma/client";
 import { ConflictError } from "../domain/errors.js";
 import type { EventRecord } from "../domain/models.js";
-import type { CreateEventRecordInput, IEventRepository } from "./interfaces.js";
+import type {
+  CreateEventRecordInput,
+  IEventRepository,
+  SearchEventsRepoFilter,
+} from "./interfaces.js";
 
 export function mapPrismaEvent(record: PrismaEvent): EventRecord {
   return {
@@ -37,6 +41,48 @@ export class PrismaEventRepository implements IEventRepository {
       },
     });
     return records.map(mapPrismaEvent);
+  }
+
+  async search(filter: SearchEventsRepoFilter): Promise<EventRecord[]> {
+    const dateTimeFilter: Prisma.DateTimeFilter = {
+      gt: filter.now,
+    };
+    if (filter.dateFrom) {
+      dateTimeFilter.gte = filter.dateFrom;
+    }
+    if (filter.dateTo) {
+      dateTimeFilter.lte = filter.dateTo;
+    }
+
+    const ticketPriceFilter: Prisma.IntFilter = {};
+    if (filter.minPriceCents !== undefined) {
+      ticketPriceFilter.gte = filter.minPriceCents;
+    }
+    if (filter.maxPriceCents !== undefined) {
+      ticketPriceFilter.lte = filter.maxPriceCents;
+    }
+
+    const records = await this.prisma.event.findMany({
+      where: {
+        dateTime: dateTimeFilter,
+        ...(filter.minPriceCents !== undefined || filter.maxPriceCents !== undefined
+          ? { ticketPrice: ticketPriceFilter }
+          : {}),
+        ...(filter.name ? { name: { contains: filter.name } } : {}),
+        ...(filter.venue ? { venue: { contains: filter.venue } } : {}),
+      },
+      orderBy: {
+        dateTime: "asc",
+      },
+    });
+
+    const mapped = records.map(mapPrismaEvent);
+    if (!filter.category) {
+      return mapped;
+    }
+
+    const targetCategory = filter.category.toLowerCase();
+    return mapped.filter((event) => event.category.toLowerCase() === targetCategory);
   }
 
   async create(input: CreateEventRecordInput): Promise<EventRecord> {

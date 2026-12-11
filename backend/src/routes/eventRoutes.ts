@@ -37,7 +37,50 @@ const createEventBodySchema = z
   })
   .strict();
 
+const optionalQueryString = z.string().trim().min(1).optional();
+
+function parseQueryDate(endOfDay: boolean) {
+  return z
+    .string()
+    .trim()
+    .refine((val) => !Number.isNaN(Date.parse(val)), {
+      message: "Invalid date filter",
+    })
+    .transform((val) => {
+      if (endOfDay && /^\d{4}-\d{2}-\d{2}$/.test(val)) {
+        return new Date(`${val}T23:59:59.999Z`);
+      }
+      return new Date(val);
+    })
+    .optional();
+}
+
+const optionalQueryPrice = z
+  .string()
+  .trim()
+  .refine((val) => val !== "" && !Number.isNaN(Number(val)), {
+    message: "Price filter must be a valid number",
+  })
+  .transform((val) => Number(val))
+  .refine(isValidCurrencyPrecision, {
+    message: "Price filter must be a non-negative number with at most 2 decimal places",
+  })
+  .optional();
+
+const searchEventsQuerySchema = z
+  .object({
+    name: optionalQueryString,
+    venue: optionalQueryString,
+    category: optionalQueryString,
+    dateFrom: parseQueryDate(false),
+    dateTo: parseQueryDate(true),
+    minPrice: optionalQueryPrice,
+    maxPrice: optionalQueryPrice,
+  })
+  .strict();
+
 type CreateEventBody = z.infer<typeof createEventBodySchema>;
+type SearchEventsQuery = z.infer<typeof searchEventsQuerySchema>;
 
 export function createEventRouter(
   eventService: EventService,
@@ -51,6 +94,16 @@ export function createEventRouter(
     const events = await eventService.listUpcomingEvents();
     res.status(200).json(events);
   });
+
+  router.get(
+    "/search",
+    validate({ query: searchEventsQuerySchema }),
+    async (_req, res) => {
+      const { query } = getValidated<unknown, unknown, SearchEventsQuery>(res);
+      const events = await eventService.searchEvents(query);
+      res.status(200).json(events);
+    }
+  );
 
   router.post(
     "/",
