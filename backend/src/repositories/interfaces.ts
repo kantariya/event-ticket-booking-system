@@ -67,7 +67,14 @@ export interface BookTicketsInput {
   now: Date;
 }
 
+export interface CancelBookingInput {
+  bookingId: string;
+  userId: string;
+  now: Date;
+}
+
 export interface IBookingRepository {
   bookTickets(input: BookTicketsInput): Promise<BookingRecord>;
   findByUserId(userId: string): Promise<BookingWithEventRecord[]>;
+  cancelBooking(input: CancelBookingInput): Promise<BookingRecord>;
 }
