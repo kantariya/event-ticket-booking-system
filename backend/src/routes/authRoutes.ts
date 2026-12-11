@@ -14,7 +14,15 @@ const registerBodySchema = z
   })
   .strict();
 
+const loginBodySchema = z
+  .object({
+    email: z.string().trim().email("Valid email is required").max(255),
+    password: z.string().min(1, "Password is required").max(128),
+  })
+  .strict();
+
 type RegisterBody = z.infer<typeof registerBodySchema>;
+type LoginBody = z.infer<typeof loginBodySchema>;
 
 export function createAuthRouter(authService: AuthService): Router {
   const router = Router();
@@ -26,6 +34,16 @@ export function createAuthRouter(authService: AuthService): Router {
       const { body } = getValidated<RegisterBody>(res);
       const user = await authService.register(body);
       res.status(201).json({ user });
+    }
+  );
+
+  router.post(
+    "/login",
+    validate({ body: loginBodySchema }),
+    async (_req, res) => {
+      const { body } = getValidated<LoginBody>(res);
+      const result = await authService.login(body);
+      res.status(200).json(result);
     }
   );
 
