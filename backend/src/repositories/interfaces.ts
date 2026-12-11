@@ -1,4 +1,9 @@
-import type { EventRecord, UserRecord, UserRole } from "../domain/models.js";
+import type {
+  BookingRecord,
+  EventRecord,
+  UserRecord,
+  UserRole,
+} from "../domain/models.js";
 
 export interface CreateUserInput {
   name: string;
@@ -51,4 +56,15 @@ export interface IEventRepository {
   create(input: CreateEventRecordInput): Promise<EventRecord>;
   update(id: string, input: UpdateEventRecordInput): Promise<EventRecord>;
   delete(id: string): Promise<void>;
+}
+
+export interface BookTicketsInput {
+  userId: string;
+  eventId: string;
+  tickets: number;
+  now: Date;
+}
+
+export interface IBookingRepository {
+  bookTickets(input: BookTicketsInput): Promise<BookingRecord>;
 }

@@ -3,6 +3,7 @@ import { z } from "zod";
 import { isValidCurrencyPrecision } from "../domain/currency.js";
 import { authenticate, requireAdmin } from "../middlewares/auth.js";
 import { getValidated, validate } from "../middlewares/validate.js";
+import type { BookingService } from "../services/bookingService.js";
 import type { EventService } from "../services/eventService.js";
 import type { ITokenService } from "../services/tokenService.js";
 
@@ -90,13 +91,24 @@ const updateEventBodySchema = createEventBodySchema
     message: "At least one field must be provided for update",
   });
 
+const bookTicketsBodySchema = z
+  .object({
+    tickets: z
+      .number()
+      .int("Tickets must be a whole number")
+      .min(1, "Tickets must be at least 1"),
+  })
+  .strict();
+
 type CreateEventBody = z.infer<typeof createEventBodySchema>;
 type UpdateEventBody = z.infer<typeof updateEventBodySchema>;
+type BookTicketsBody = z.infer<typeof bookTicketsBodySchema>;
 type EventIdParams = z.infer<typeof eventIdParamsSchema>;
 type SearchEventsQuery = z.infer<typeof searchEventsQuerySchema>;
 
 export function createEventRouter(
   eventService: EventService,
+  bookingService: BookingService,
   tokenService: ITokenService
 ): Router {
   const router = Router();
@@ -148,6 +160,20 @@ export function createEventRouter(
       const { params } = getValidated<unknown, EventIdParams>(res);
       await eventService.deleteEvent(params.id);
       res.status(204).send();
+    }
+  );
+
+  router.post(
+    "/:id/book",
+    validate({ params: eventIdParamsSchema, body: bookTicketsBodySchema }),
+    async (req, res) => {
+      const { params, body } = getValidated<BookTicketsBody, EventIdParams>(res);
+      const booking = await bookingService.bookTickets(
+        req.user!.id,
+        params.id,
+        body.tickets
+      );
+      res.status(201).json(booking);
     }
   );
 

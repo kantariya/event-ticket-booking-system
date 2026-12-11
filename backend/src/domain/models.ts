@@ -1,6 +1,7 @@
 import { fromMinorUnits } from "./currency.js";
 
 export type UserRole = "USER" | "ADMIN";
+export type BookingStatus = "CONFIRMED" | "CANCELLED";
 
 export interface UserRecord {
   id: string;
@@ -43,6 +44,26 @@ export interface EventDto {
   createdAt: Date;
 }
 
+export interface BookingRecord {
+  id: string;
+  userId: string;
+  eventId: string;
+  tickets: number;
+  totalPriceCents: number;
+  status: BookingStatus;
+  bookedAt: Date;
+}
+
+export interface BookingDto {
+  id: string;
+  userId: string;
+  eventId: string;
+  tickets: number;
+  totalPrice: number;
+  status: BookingStatus;
+  bookedAt: Date;
+}
+
 export function toSafeUser(user: UserRecord): SafeUser {
   return {
     id: user.id,
@@ -64,5 +85,17 @@ export function toEventDto(event: EventRecord): EventDto {
     ticketPrice: fromMinorUnits(event.ticketPriceCents),
     seatsAvailable: event.seatsAvailable,
     createdAt: event.createdAt,
+  };
+}
+
+export function toBookingDto(booking: BookingRecord): BookingDto {
+  return {
+    id: booking.id,
+    userId: booking.userId,
+    eventId: booking.eventId,
+    tickets: booking.tickets,
+    totalPrice: fromMinorUnits(booking.totalPriceCents),
+    status: booking.status,
+    bookedAt: booking.bookedAt,
   };
 }
