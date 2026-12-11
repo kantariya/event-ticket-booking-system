@@ -1,10 +1,11 @@
 import { Prisma, type Event as PrismaEvent, type PrismaClient } from "@prisma/client";
-import { ConflictError } from "../domain/errors.js";
+import { ConflictError, NotFoundError } from "../domain/errors.js";
 import type { EventRecord } from "../domain/models.js";
 import type {
   CreateEventRecordInput,
   IEventRepository,
   SearchEventsRepoFilter,
+  UpdateEventRecordInput,
 } from "./interfaces.js";
 
 export function mapPrismaEvent(record: PrismaEvent): EventRecord {
@@ -23,6 +24,13 @@ export function mapPrismaEvent(record: PrismaEvent): EventRecord {
 
 export class PrismaEventRepository implements IEventRepository {
   constructor(private readonly prisma: PrismaClient) {}
+
+  async findById(id: string): Promise<EventRecord | null> {
+    const found = await this.prisma.event.findUnique({
+      where: { id },
+    });
+    return found ? mapPrismaEvent(found) : null;
+  }
 
   async findByEventCode(eventCode: string): Promise<EventRecord | null> {
     const found = await this.prisma.event.findUnique({
@@ -105,6 +113,38 @@ export class PrismaEventRepository implements IEventRepository {
         error.code === "P2002"
       ) {
         throw new ConflictError("Event code already exists");
+      }
+      throw error;
+    }
+  }
+
+  async update(id: string, input: UpdateEventRecordInput): Promise<EventRecord> {
+    try {
+      const updated = await this.prisma.event.update({
+        where: { id },
+        data: {
+          ...(input.eventCode !== undefined ? { eventCode: input.eventCode } : {}),
+          ...(input.name !== undefined ? { name: input.name } : {}),
+          ...(input.venue !== undefined ? { venue: input.venue } : {}),
+          ...(input.category !== undefined ? { category: input.category } : {}),
+          ...(input.dateTime !== undefined ? { dateTime: input.dateTime } : {}),
+          ...(input.ticketPriceCents !== undefined
+            ? { ticketPrice: input.ticketPriceCents }
+            : {}),
+          ...(input.seatsAvailable !== undefined
+            ? { seatsAvailable: input.seatsAvailable }
+            : {}),
+        },
+      });
+      return mapPrismaEvent(updated);
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError) {
+        if (error.code === "P2002") {
+          throw new ConflictError("Event code already exists");
+        }
+        if (error.code === "P2025") {
+          throw new NotFoundError("Event not found");
+        }
       }
       throw error;
     }

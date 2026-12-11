@@ -22,6 +22,16 @@ export interface CreateEventRecordInput {
   seatsAvailable: number;
 }
 
+export interface UpdateEventRecordInput {
+  eventCode?: string;
+  name?: string;
+  venue?: string;
+  category?: string;
+  dateTime?: Date;
+  ticketPriceCents?: number;
+  seatsAvailable?: number;
+}
+
 export interface SearchEventsRepoFilter {
   now: Date;
   name?: string;
@@ -34,8 +44,10 @@ export interface SearchEventsRepoFilter {
 }
 
 export interface IEventRepository {
+  findById(id: string): Promise<EventRecord | null>;
   findByEventCode(eventCode: string): Promise<EventRecord | null>;
   findUpcoming(now: Date): Promise<EventRecord[]>;
   search(filter: SearchEventsRepoFilter): Promise<EventRecord[]>;
   create(input: CreateEventRecordInput): Promise<EventRecord>;
+  update(id: string, input: UpdateEventRecordInput): Promise<EventRecord>;
 }

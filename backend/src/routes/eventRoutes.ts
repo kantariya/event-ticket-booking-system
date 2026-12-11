@@ -79,7 +79,20 @@ const searchEventsQuerySchema = z
   })
   .strict();
 
+const eventIdParamsSchema = z.object({
+  id: z.string().uuid("Invalid event ID"),
+});
+
+const updateEventBodySchema = createEventBodySchema
+  .partial()
+  .strict()
+  .refine((data) => Object.keys(data).length > 0, {
+    message: "At least one field must be provided for update",
+  });
+
 type CreateEventBody = z.infer<typeof createEventBodySchema>;
+type UpdateEventBody = z.infer<typeof updateEventBodySchema>;
+type EventIdParams = z.infer<typeof eventIdParamsSchema>;
 type SearchEventsQuery = z.infer<typeof searchEventsQuerySchema>;
 
 export function createEventRouter(
@@ -113,6 +126,17 @@ export function createEventRouter(
       const { body } = getValidated<CreateEventBody>(res);
       const event = await eventService.createEvent(body);
       res.status(201).json(event);
+    }
+  );
+
+  router.put(
+    "/:id",
+    requireAdmin,
+    validate({ params: eventIdParamsSchema, body: updateEventBodySchema }),
+    async (_req, res) => {
+      const { params, body } = getValidated<UpdateEventBody, EventIdParams>(res);
+      const event = await eventService.updateEvent(params.id, body);
+      res.status(200).json(event);
     }
   );
 

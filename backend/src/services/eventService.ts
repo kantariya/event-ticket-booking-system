@@ -1,5 +1,9 @@
 import { toMinorUnits } from "../domain/currency.js";
-import { BadRequestError, ConflictError } from "../domain/errors.js";
+import {
+  BadRequestError,
+  ConflictError,
+  NotFoundError,
+} from "../domain/errors.js";
 import { toEventDto, type EventDto } from "../domain/models.js";
 import type { IEventRepository } from "../repositories/interfaces.js";
 
@@ -11,6 +15,16 @@ export interface CreateEventInput {
   dateTime: Date;
   ticketPrice: number;
   seatsAvailable: number;
+}
+
+export interface UpdateEventInput {
+  eventCode?: string;
+  name?: string;
+  venue?: string;
+  category?: string;
+  dateTime?: Date;
+  ticketPrice?: number;
+  seatsAvailable?: number;
 }
 
 export interface SearchEventsInput {
@@ -81,5 +95,35 @@ export class EventService {
     });
 
     return events.map(toEventDto);
+  }
+
+  async updateEvent(id: string, input: UpdateEventInput): Promise<EventDto> {
+    const existing = await this.eventRepository.findById(id);
+    if (!existing) {
+      throw new NotFoundError("Event not found");
+    }
+
+    const nextCode = input.eventCode?.trim();
+    if (nextCode && nextCode !== existing.eventCode) {
+      const codeOwner = await this.eventRepository.findByEventCode(nextCode);
+      if (codeOwner && codeOwner.id !== id) {
+        throw new ConflictError("Event code already exists");
+      }
+    }
+
+    const updated = await this.eventRepository.update(id, {
+      eventCode: nextCode,
+      name: input.name?.trim(),
+      venue: input.venue?.trim(),
+      category: input.category?.trim(),
+      dateTime: input.dateTime,
+      ticketPriceCents:
+        input.ticketPrice !== undefined
+          ? toMinorUnits(input.ticketPrice)
+          : undefined,
+      seatsAvailable: input.seatsAvailable,
+    });
+
+    return toEventDto(updated);
   }
 }
