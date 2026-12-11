@@ -47,6 +47,11 @@ export function createEventRouter(
 
   router.use(authenticate(tokenService));
 
+  router.get("/", async (_req, res) => {
+    const events = await eventService.listUpcomingEvents();
+    res.status(200).json(events);
+  });
+
   router.post(
     "/",
     requireAdmin,

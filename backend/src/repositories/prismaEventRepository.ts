@@ -27,6 +27,18 @@ export class PrismaEventRepository implements IEventRepository {
     return found ? mapPrismaEvent(found) : null;
   }
 
+  async findUpcoming(now: Date): Promise<EventRecord[]> {
+    const records = await this.prisma.event.findMany({
+      where: {
+        dateTime: { gt: now },
+      },
+      orderBy: {
+        dateTime: "asc",
+      },
+    });
+    return records.map(mapPrismaEvent);
+  }
+
   async create(input: CreateEventRecordInput): Promise<EventRecord> {
     try {
       const created = await this.prisma.event.create({

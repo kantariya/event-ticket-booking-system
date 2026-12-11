@@ -35,4 +35,9 @@ export class EventService {
 
     return toEventDto(created);
   }
+
+  async listUpcomingEvents(now: Date = new Date()): Promise<EventDto[]> {
+    const events = await this.eventRepository.findUpcoming(now);
+    return events.map(toEventDto);
+  }
 }

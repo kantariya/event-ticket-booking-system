@@ -24,5 +24,6 @@ export interface CreateEventRecordInput {
 
 export interface IEventRepository {
   findByEventCode(eventCode: string): Promise<EventRecord | null>;
+  findUpcoming(now: Date): Promise<EventRecord[]>;
   create(input: CreateEventRecordInput): Promise<EventRecord>;
 }
