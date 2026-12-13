@@ -1,0 +1,2466 @@
+AI Conversation History
+
+ChatGPT and Google Antigravity were used during the development of this project. ChatGPT was primarily used for requirement analysis, architectural planning, technical discussions, and generating structured prompts. Google Antigravity was used to execute these prompts, implement features, write tests, debug issues, and follow the Red-Green-Refactor development workflow.
+
+The original AI conversations are shared below for transparency.
+
+Google Antigravity Conversations (Copy-Paste)
+
+Conversation Log
+Act as a senior backend developer and implement the complete backend of the Event Ticket Booking System described in the attached Incubyte assessment PDF.
+The project is already initialized with separate backend and frontend directories. The backend contains basic app.ts, server.ts, package.json and tsconfig.json files. The frontend contains an initialized Vite React TypeScript application.
+Inspect the existing project before making changes. Reuse the existing configuration where appropriate. Do not recreate the project.
+Complete the entire backend autonomously in this session without waiting for approval between individual development stages.
+1. Technology Stack
+Use:
+Node.js
+TypeScript with strict mode
+Express.js
+Prisma ORM 6.x
+Persistent file-based SQLite
+Zod for request validation
+bcryptjs for password hashing
+jsonwebtoken for JWT authentication
+Vitest and Supertest for testing
+dotenv for environment configuration
+cors
+tsx for development
+Install all required dependencies and development dependencies.
+Use compatible dependency versions. Keep Prisma CLI and Prisma Client versions identical.
+2. Architecture
+Follow clean three-layer architecture:
+Routes/Controllers → Services → Repositories → Database
+Keep controllers and routes thin.
+Keep business logic in services.
+Keep Prisma queries and transactions inside repository implementations.
+Define repository interfaces and inject them into services.
+Services must not directly depend on Express or Prisma.
+Use database-independent domain models where appropriate.
+Use centralized error handling.
+Use reusable authentication, authorization and validation middleware.
+Keep app.ts separate from server.ts so Supertest can test the application without starting a permanent server.
+Follow SOLID principles pragmatically.
+Avoid unnecessary abstractions, generic base repositories, excessive comments and overengineering.
+The architecture must remain suitable for future migration from SQLite to PostgreSQL.
+3. Database Configuration
+Use Prisma with persistent file-based SQLite.
+Development database:
+DATABASE_URL="file:./dev.db"
+Test database:
+DATABASE_URL="file:./test.db"
+Never use an in-memory database, including for tests.
+Configure:
+Prisma schema.
+Shared Prisma Client.
+Database initialization and migrations.
+Development environment variables.
+Test environment variables.
+Safe .env.example and .env.test.example files.
+npm scripts for development, build, testing, coverage, database setup and seeding.
+Ensure database files, secrets, dependencies, coverage and build artifacts are ignored by Git.
+Use separate development and test databases. Add safeguards to prevent test cleanup from affecting development data.
+Use UUIDs for primary keys.
+User Model
+id
+name
+email (unique)
+passwordHash
+role (USER or ADMIN, default USER)
+createdAt
+Event Model
+id
+eventCode (unique)
+name
+venue
+category
+dateTime
+ticketPrice
+seatsAvailable
+createdAt
+Booking Model
+id
+userId
+eventId
+tickets
+totalPrice
+status (CONFIRMED or CANCELLED)
+bookedAt
+Define appropriate relationships, foreign keys, unique constraints and indexes.
+Use integer minor currency units internally to avoid floating-point precision issues. Keep the API price representation consistent and intuitive for frontend consumers.
+Preserve historical booking prices even when event prices change.
+Protect existing booking history when deleting events. Return a conflict error when deletion would violate booking history integrity.
+4. Authentication
+POST /api/auth/register
+Public endpoint.
+Accept name, email and password.
+Validate input using Zod.
+Normalize email consistently.
+Reject duplicate emails.
+Hash passwords using bcryptjs.
+Require a reasonable minimum password length.
+Assign USER role by default.
+Reject attempts to register as ADMIN through the public endpoint.
+Never expose password hashes.
+Return HTTP 201 on success.
+POST /api/auth/login
+Public endpoint.
+Validate email and password.
+Verify credentials.
+Return a generic invalid-credentials error when authentication fails.
+Generate a signed JWT containing user ID and role.
+Include token expiration.
+Return the JWT and safe user information.
+Return HTTP 200 on success.
+Authentication and Authorization Middleware
+Read JWT secrets from environment variables.
+Accept Authorization: Bearer token.
+Use HS256 with an explicit algorithm allowlist.
+Validate token signature, expiration and required claims.
+Reject missing, malformed, invalid or expired tokens with HTTP 401.
+Implement requireAdmin middleware.
+Reject unauthorized roles with HTTP 403.
+Never trust user identity or role supplied through request bodies.
+All event and booking endpoints must require authentication.
+5. Event Management
+POST /api/events
+Admin only.
+Create an event.
+Validate all required fields.
+Reject duplicate event codes.
+Validate event date, ticket price and seat count.
+Seat count must be a non-negative integer.
+Return HTTP 201 with the created event.
+GET /api/events
+Authenticated users.
+Return all upcoming events.
+Exclude events whose start time has passed or been reached.
+Sort by event date ascending.
+Return an empty array when no events exist.
+GET /api/events/search
+Authenticated users.
+Support optional filters:
+name
+venue
+category
+dateFrom
+dateTo
+minPrice
+maxPrice
+Requirements:
+Support combining multiple filters.
+Support case-insensitive text matching.
+Support partial matching for name and venue.
+Validate date and price ranges.
+Use inclusive range boundaries.
+Return matching upcoming events.
+Return an empty array when no events match.
+PUT /api/events/:id
+Admin only.
+Update event details.
+Validate supplied fields.
+Reject event codes already assigned to another event.
+Allow retaining the existing event code.
+Return HTTP 404 for nonexistent events.
+Preserve historical booking prices.
+DELETE /api/events/:id
+Admin only.
+Delete an event.
+Return HTTP 404 for nonexistent events.
+Return HTTP 409 when existing booking records prevent deletion.
+Return HTTP 204 on successful deletion.
+Never silently delete booking history.
+6. Booking Management
+POST /api/events/:id/book
+Authenticated users.
+Request body:
+{ "tickets": 2 }
+Requirements:
+Use the authenticated user's ID.
+Tickets must be a whole number of at least 1.
+Reject nonexistent events.
+Reject past events and events that have already started.
+Reject ticket quantities exceeding available seats.
+Calculate totalPrice using the current event ticketPrice multiplied by the number of tickets.
+Create a CONFIRMED booking record.
+Record booking date and time.
+Decrease available seats by the booked quantity.
+Perform seat reservation and booking creation in one atomic database transaction.
+Prevent concurrent requests from overselling seats.
+Failed bookings must not modify seat availability.
+Return HTTP 201 on success.
+Do not rely solely on a service-level availability check. Enforce seat availability through conditional atomic database updates within the transaction.
+POST /api/events/:id/add-seats
+Admin only.
+Request body:
+{ "seats": 50 }
+Requirements:
+Accept positive integer seat quantities only.
+Reject nonexistent events.
+Increase available seats atomically.
+Return the updated event.
+GET /api/bookings/me
+Authenticated users.
+Return only the authenticated user's bookings.
+Include relevant event details.
+Include ticket quantity, historical total price, booking status and booking date.
+Include confirmed and cancelled bookings.
+Sort newest bookings first.
+Never expose another user's bookings.
+POST /api/bookings/:id/cancel
+Authenticated users.
+Only the original booking owner can cancel.
+Return HTTP 404 for nonexistent bookings.
+Reject unauthorized cancellation.
+Reject cancellation at or after the event start time.
+Reject already cancelled bookings.
+Change booking status to CANCELLED.
+Restore the booked ticket quantity to available seats.
+Perform status update and seat restoration atomically.
+Prevent concurrent cancellation requests from restoring seats multiple times.
+Failed cancellation must not modify database state.
+7. Validation and Error Handling
+Use Zod to validate request bodies, route parameters and query parameters.
+Use centralized error handling with consistent JSON responses:
+{ "message": "Meaningful error message" }
+Use appropriate HTTP status codes:
+200: Successful operation.
+201: Resource created.
+204: Successful deletion.
+400: Invalid input or invalid business operation.
+401: Missing or invalid authentication.
+403: Insufficient permissions.
+404: Resource not found.
+409: Duplicate resource or conflicting state.
+500: Unexpected server error.
+Handle Prisma uniqueness violations and transaction conflicts appropriately.
+Never expose raw database errors, stack traces, password hashes, JWT secrets or other sensitive information.
+8. Strict Test-Driven Development
+Although this is a single autonomous task, implement the backend incrementally using genuine Red-Green-Refactor cycles.
+Do not generate all production code first and write tests afterward.
+For each meaningful feature:
+RED:
+Write tests before implementing the functionality.
+Execute the tests.
+Confirm that they fail for the expected behavioral reasons.
+Commit the failing tests separately.
+GREEN:
+Implement the minimum production code required to pass the tests.
+Execute the new tests and existing test suite.
+Commit the working implementation separately.
+REFACTOR:
+Improve code quality where meaningful.
+Preserve behavior.
+Execute the complete test suite.
+Commit meaningful refactoring separately.
+Do not manufacture unnecessary refactoring changes.
+Proceed automatically between stages after verifying the required results.
+Implement features in this order:
+Database and testing infrastructure.
+User registration.
+User login and JWT.
+Authentication and role-based authorization.
+Event creation.
+Upcoming event listing.
+Event search.
+Event update.
+Event deletion.
+Ticket booking.
+Add seats.
+Personal booking history.
+Booking cancellation.
+Database seeding.
+Final backend integration verification.
+Infrastructure tasks may use chore commits.
+9. Testing Requirements
+Use Vitest and Supertest.
+Configure database integration tests to run sequentially using fileParallelism: false.
+Load test environment variables before initializing Prisma.
+Initialize the test database schema before running tests.
+Clean test records between tests in foreign-key-safe order.
+Disconnect Prisma after test execution.
+Keep tests independent and deterministic.
+Use relative future and past dates or a controlled clock.
+Test actual HTTP endpoints and persistent database operations.
+Use unit tests for isolated business logic where beneficial.
+Cover successful operations and important failure cases, including:
+Registration validation.
+Duplicate registration.
+Password hashing.
+Privilege escalation attempts.
+Valid and invalid login.
+JWT validation.
+Expired tokens.
+Admin authorization.
+Duplicate event codes.
+Event validation.
+Upcoming event filtering.
+Combined search filters.
+Event update and deletion.
+Invalid ticket quantities.
+Insufficient seat availability.
+Booking past events.
+Correct total price calculation.
+Booking persistence.
+Concurrent booking requests.
+Atomic seat reservation.
+Unauthorized cancellation.
+Cancellation after event start.
+Duplicate cancellation.
+Concurrent cancellation requests.
+Correct seat restoration.
+Personal booking isolation.
+Never weaken, skip or remove valid tests merely to make the suite pass.
+Aim for high meaningful backend test coverage.
+10. Database Seeding
+Create a repeatable development seed script.
+Seed the following accounts:
+Admin:
+Email: [admin@example.com](mailto:admin@example.com)
+Password: Admin@123
+Role: ADMIN
+User:
+Email: [user@example.com](mailto:user@example.com)
+Password: User@123
+Role: USER
+Seed at least three sample upcoming events with different categories, venues, prices and seat counts.
+Use dates relative to the current date.
+Hash seeded passwords.
+Ensure repeated seeding does not reset existing booking inventory or create duplicate records.
+Do not automatically seed production with demo credentials.
+11. Git Commits
+Automatically create local Git commits throughout development after verifying each stage.
+Use meaningful commit messages, for example:
+chore: configure prisma and sqlite databases
+chore: configure backend testing infrastructure
+test: add user registration tests
+feat: implement user registration
+refactor: simplify registration service
+test: add login tests
+feat: implement login and jwt authentication
+test: add ticket booking tests
+feat: implement transactional ticket booking
+Keep Red, Green and meaningful Refactor commits separate.
+Do not squash or rewrite commit history.
+Every AI-assisted commit must include accurate AI co-authorship trailers separated from the commit subject or body by two empty lines.
+Credit Gemini if Gemini is the model performing the implementation. Credit the actual model used otherwise. Also include ChatGPT attribution for contributions derived from this prompt.
+Example:
+git commit --cleanup=verbatim -m "feat: implement user registration Co-authored-by: Gemini <gemini@users.noreply.github.com> Co-authored-by: ChatGPT <chatgpt@users.noreply.github.com>"
+Stage only relevant files.
+Do not commit secrets, database files, dependencies, coverage or build artifacts.
+Do not push commits automatically.
+12. Final Backend Verification
+Before finishing:
+Ensure all dependencies are installed.
+Validate the Prisma schema.
+Generate Prisma Client.
+Initialize the persistent development and test databases.
+Execute the complete test suite.
+Execute test coverage.
+Verify TypeScript compilation.
+Verify the production build.
+Execute the development seed script.
+Verify that the backend starts successfully on port 5000.
+Verify that the seeded admin and user can log in.
+Verify the complete booking and cancellation workflow.
+Fix any discovered implementation or configuration errors.
+Ensure all backend API endpoints are functional.
+13. Scope Restrictions
+Implement the complete backend only.
+Do not implement frontend pages or components.
+Do not modify the frontend unnecessarily.
+Do not create README documentation.
+Do not create additional architecture documents.
+Do not create separate test report files.
+Do not create unnecessary scripts or dependencies.
+Do not add Docker, Redis, microservices, payment gateways or cloud infrastructure.
+Do not perform deployment.
+Do not stop between features to request approval unless a genuinely blocking issue requires my input.
+Focus on delivering a complete, clean, tested and working backend that satisfies the attached assessment.
+Start implementation now and continue until the entire backend is working and verified.
+
+Cancelled the stalled sandboxed install and re-ran backend dependency installation outside the sandbox; waiting for it to complete.
+
+Created backend/src/config/env.ts and backend/src/config/prisma.ts; waiting for Prisma Client generation and the initial migration to finish.
+
+Running full test suite and typecheck for transactional booking cancellation.
+
+Running Prisma validation, build, development seed, and full test suite with coverage.
+
+The complete backend of the Event Ticket Booking System has been implemented using Red-Green-Refactor TDD and verified against persistent SQLite databases via Prisma 6.x.
+
+Implemented Architecture & Endpoints
+Database & Configuration:
+backend/prisma/schema.prisma and initial migration migration.sql defining User, Event, and Booking models with UUID primary keys, unique constraints, indexes, and onDelete: Restrict referential integrity.
+backend/src/config/env.ts, backend/src/config/prisma.ts (shared lazy PrismaClient with SQLite connection_limit=1 serialization), backend/.env.example, and backend/.env.test.example.
+Domain, Repositories & Services (Routes -> Services -> Repositories -> Prisma/SQLite):
+backend/src/domain/currency.ts, backend/src/domain/errors.ts, and backend/src/domain/models.ts: integer minor-unit currency handling (ticketPrice / totalPrice stored as integer cents, exposed in major units), typed HTTP domain errors, and DTO mappers.
+backend/src/repositories/interfaces.ts and Prisma implementations (prismaUserRepository.ts, prismaEventRepository.ts, prismaBookingRepository.ts) encapsulating transactional atomic seat reservation (bookTickets) and atomic cancellation + seat restoration (cancelBooking).
+Services (authService.ts, tokenService.ts, eventService.ts, bookingService.ts) independent of Express and Prisma.
+Middleware & Routes:
+auth.ts (authenticate enforcing HS256 JWT allowlist and claims, requireAdmin), validate.ts (Zod validation), and errorHandler.ts.
+authRoutes.ts: POST /api/auth/register, POST /api/auth/login.
+eventRoutes.ts: GET /api/events, GET /api/events/search, POST /api/events, PUT /api/events/:id, DELETE /api/events/:id, POST /api/events/:id/book, POST /api/events/:id/add-seats.
+bookingRoutes.ts: GET /api/bookings/me, POST /api/bookings/:id/cancel.
+app.ts: dependency wiring, JSON 404 fallback, and centralized error handling.
+Database Seeding:
+backend/prisma/seed.ts: idempotent seeding of admin@example.com (ADMIN), user@example.com (USER), and 4 upcoming events across concert, conference, sports, and theatre categories, guarding against NODE_ENV=production and preserving existing inventory on re-runs.
+Testing Infrastructure
+backend/vitest.config.ts (fileParallelism: false, v8 coverage), backend/tests/globalSetup.ts, backend/tests/setup.ts, backend/tests/helpers/db.ts (guarding against non-test.db URLs), and backend/tests/helpers/auth.ts.
+Verification Results
+Prisma & Build: npx prisma validate, npx prisma generate, npx prisma migrate deploy, npm run typecheck, npm run build, and npm run db:seed all exited with code 0.
+Test Suite & Coverage (npm run test:coverage):
+15 test files passed, 67 tests passed (including concurrency tests for registration, ticket booking, add-seats, and cancellation, plus unit tests in services.unit.test.ts).
+V8 Coverage: 91.94% Statements, 80% Branches, 98.86% Functions, 91.89% Lines (100% on src/domain and src/services).
+Live Server Verification (node dist/server.js on port 5000):
+Verified server startup (SERVER_READY=True), seeded admin@example.com (ADMIN) and user@example.com (USER) logins, listing 4 seeded upcoming events, booking 2 tickets (CONFIRMED, totalPrice: 99.98), fetching GET /api/bookings/me, and cancelling the booking (CANCELLED, seats restored from 118 back to 120), then stopped the server cleanly.
+Git Status: Working tree is clean on main with separate Red, Green, Refactor, and chore commits carrying Gemini and ChatGPT co-authorship trailers; nothing pushed remotely.
+Act as a senior React frontend developer, UI/UX designer and full-stack integration engineer.
+
+Implement the complete frontend of the Event Ticket Booking System described in the Incubyte assessment.
+
+The backend has already been implemented, and the frontend has been initialized using Vite, React and TypeScript.
+
+Your objective is to deliver a beautiful, modern, responsive, fully functional frontend integrated with the actual backend.
+
+Complete the entire frontend autonomously in this session. Do not wait for approval between individual development stages unless there is a genuinely blocking issue.
+
+## 1. Inspect the Existing Project First
+
+Before writing any frontend code:
+
+- Inspect the complete existing project structure.
+- Read AGENTS.md if present.
+- Read the assessment PDF if available.
+- Inspect the backend routes, controllers, services, middleware, validation schemas, domain models and integration tests.
+- Inspect the Prisma schema and database seed script.
+- Inspect existing frontend dependencies and configuration.
+- Inspect Git status and recent commit history.
+- Run the existing backend tests to establish a baseline.
+- Identify the actual API request and response contracts.
+
+Determine the actual:
+
+- API endpoint paths.
+- HTTP methods.
+- Request body structures.
+- Response body structures.
+- Authentication mechanism.
+- JWT response format and claims.
+- User roles.
+- Error response format.
+- Event and booking field names.
+- Monetary representation and currency units.
+- Date and time formats.
+- Search query parameter names.
+- Validation requirements.
+- Backend port and environment configuration.
+- Seeded user and admin credentials.
+
+The existing backend implementation is the source of truth for API integration, provided it satisfies the assessment requirements.
+
+Never invent API contracts or assume response structures.
+
+Do not unnecessarily modify the backend to accommodate frontend assumptions.
+
+If an actual backend defect prevents required functionality, write a failing regression test, implement the minimum fix, verify the backend tests and create separate TDD commits.
+
+## 2. Technology Stack
+
+Use:
+
+- React
+- TypeScript with strict mode
+- Vite
+- HTML5
+- CSS3
+- Tailwind CSS v4
+- @tailwindcss/vite
+- React Router
+- Lucide React
+- Vitest
+- React Testing Library
+- @testing-library/user-event
+- @testing-library/jest-dom
+- jsdom
+
+Install missing dependencies using compatible versions.
+
+Use Playwright for a small number of meaningful end-to-end tests against the real backend.
+
+Use native fetch or a lightweight centralized HTTP client. Reuse an existing HTTP client if already configured.
+
+Avoid introducing unnecessary dependencies.
+
+Do not use Bootstrap, Material UI or large component libraries.
+
+Do not introduce Redux or another complex global state management solution unless an actual requirement justifies it.
+
+Configure Tailwind CSS v4 correctly using the Vite plugin and:
+
+    @import "tailwindcss";
+
+Do not use outdated Tailwind CSS v3 configuration.
+
+## 3. Visual Design Direction
+
+Create a polished event booking platform with the visual quality of a modern commercial web application.
+
+Use the product name "EventHub" unless the project already has an established product name.
+
+The design should feel like a real event discovery and ticket booking platform, not a basic college CRUD project.
+
+### Design Theme
+
+Use a modern dark theme as the primary visual identity.
+
+Suggested design tokens:
+
+- Main background: #09090B
+- Secondary background: #111113
+- Card background: #18181B
+- Elevated surface: #202024
+- Border: #27272A
+- Primary accent: #8B5CF6
+- Primary hover: #7C3AED
+- Main text: #FAFAFA
+- Secondary text: #A1A1AA
+- Success: #22C55E
+- Warning: #F59E0B
+- Error: #EF4444
+
+Define reusable design tokens using Tailwind CSS v4 theme variables or CSS custom properties.
+
+Maintain consistent:
+
+- Typography.
+- Spacing.
+- Border radii.
+- Button sizes.
+- Input styling.
+- Card layouts.
+- Hover states.
+- Focus states.
+- Status indicators.
+- Shadows and elevation.
+
+Use a clean sans-serif font such as Inter or a suitable system font stack.
+
+Use Lucide icons consistently instead of emojis.
+
+### Visual Quality
+
+- Create a visually engaging event discovery dashboard.
+- Use tasteful gradients and subtle background effects.
+- Use attractive category-based event card visuals.
+- Use clean, spacious layouts.
+- Use subtle transitions and hover animations.
+- Avoid excessive glassmorphism, glowing borders and unnecessary animations.
+- Avoid making every section look like an identical dashboard card.
+- Maintain strong visual hierarchy.
+- Ensure sufficient text contrast.
+- Avoid generic AI-generated-looking layouts.
+
+If the backend does not support event images, use locally implemented category-based illustrations, gradients, patterns or SVG visuals.
+
+Do not add unsupported image fields to the backend.
+
+Do not depend on unreliable external image URLs.
+
+The application must remain visually complete even without external image services.
+
+## 4. Frontend Architecture
+
+Organize the frontend into focused, maintainable modules.
+
+Use a structure similar to:
+
+    frontend/
+      src/
+        assets/
+        components/
+          common/
+          layout/
+          events/
+          bookings/
+          admin/
+        pages/
+          auth/
+          admin/
+        services/
+        hooks/
+        context/
+        types/
+        utils/
+        test/
+        App.tsx
+        main.tsx
+        index.css
+
+Adapt the structure to the existing project rather than blindly creating every directory.
+
+Responsibilities:
+
+- Pages coordinate screen-level behavior.
+- Components provide reusable UI.
+- Services handle API communication.
+- Context manages authentication state.
+- Hooks encapsulate reusable stateful logic.
+- Types describe actual backend API contracts.
+- Utilities handle formatting and shared transformations.
+
+Keep components focused and reasonably sized.
+
+Avoid placing the entire application in App.tsx.
+
+Avoid duplicated API calls, duplicated validation logic and unnecessary abstraction layers.
+
+Use TypeScript types throughout.
+
+Do not use any or suppress TypeScript errors to bypass correctness.
+
+## 5. API Integration
+
+Create a centralized API client.
+
+Requirements:
+
+- Use relative /api URLs.
+- Configure the Vite development proxy to target the actual backend port.
+- Attach the authentication token automatically when required.
+- Support JSON requests and responses.
+- Handle successful responses without response bodies, including HTTP 204.
+- Handle validation errors.
+- Handle network failures.
+- Handle HTTP 401, 403, 404, 409 and 500 appropriately.
+- Extract meaningful error messages from actual backend responses.
+- Support request cancellation where appropriate.
+- Avoid exposing sensitive information in logs.
+
+Create focused API service modules for:
+
+- Authentication.
+- Events.
+- Bookings.
+
+Do not scatter fetch calls and hardcoded backend URLs throughout React components.
+
+Use the real backend for all application functionality.
+
+Never use mock data, hardcoded event arrays, fake authentication, simulated booking success or browser-only booking storage in the actual application.
+
+Mocking is permitted only within isolated automated tests.
+
+## 6. Authentication and Authorization
+
+Implement complete authentication state management using React Context and a focused authentication hook.
+
+Support:
+
+- User registration.
+- User login.
+- Logout.
+- Authentication persistence across page refreshes.
+- JWT expiration handling.
+- Protected routes.
+- Admin-only routes.
+- Automatic handling of expired or invalid authentication.
+
+Inspect the backend authentication contract before choosing the implementation.
+
+If the backend returns bearer JWTs, use sessionStorage for session persistence unless the existing backend already supports a more secure cookie-based authentication mechanism.
+
+Do not store passwords.
+
+Do not log tokens.
+
+Do not expose tokens in URLs.
+
+Do not treat decoded JWT claims or frontend role checks as a replacement for backend authorization.
+
+If an authenticated request returns HTTP 401, clear invalid authentication and redirect to login when appropriate.
+
+Handle HTTP 403 separately without unnecessarily logging out a valid user.
+
+Preserve the intended destination when redirecting an unauthenticated user to login.
+
+Prevent regular users from accessing admin pages through direct URL navigation.
+
+Avoid redirect loops and authentication-related UI flickering.
+
+## 7. Application Routing
+
+Use React Router.
+
+Implement routes similar to:
+
+- / — redirect based on authentication state
+- /login — login page
+- /register — registration page
+- /events — event discovery dashboard
+- /my-bookings — personal bookings
+- /admin — admin dashboard
+- /admin/events — event management
+- /admin/events/new — create event
+- /admin/events/:id/edit — edit event
+- * — not found page
+
+Adjust routes when necessary to fit the existing backend capabilities.
+
+Provide reusable:
+
+- ProtectedRoute
+- AdminRoute
+- PublicOnlyRoute, if useful
+- Application layout
+- Navigation components
+
+All event and booking pages must respect the assessment's authentication requirements.
+
+## 8. Login Page
+
+Create a visually polished login page.
+
+Desktop layout:
+
+- A branded visual section.
+- An authentication form section.
+- Tasteful gradients or event-themed visual elements.
+
+Mobile layout:
+
+- A focused single-column form.
+
+Include:
+
+- Product branding.
+- Email field.
+- Password field.
+- Show/hide password control.
+- Login button.
+- Link to registration.
+- Loading state.
+- Inline validation messages.
+- Clear backend authentication errors.
+
+Prevent duplicate submissions.
+
+Use proper input labels, autocomplete attributes and accessible controls.
+
+After successful login, redirect to the intended destination or an appropriate role-based landing page.
+
+Do not display demo credentials in the normal login interface.
+
+## 9. Registration Page
+
+Create a registration page consistent with the login design.
+
+Include:
+
+- Full name.
+- Email.
+- Password.
+- Confirm password.
+- Show/hide password controls.
+- Registration button.
+- Link to login.
+
+Match the backend validation requirements.
+
+Validate password confirmation locally.
+
+Display duplicate email and validation errors clearly.
+
+Prevent duplicate submissions.
+
+Never allow users to select or submit an ADMIN role.
+
+After successful registration, follow the actual backend authentication behavior. If registration does not return a token, redirect to login with a success message.
+
+## 10. Main Application Layout
+
+Create a consistent responsive application shell.
+
+### Desktop Navigation
+
+Include:
+
+- EventHub logo and branding.
+- Discover Events.
+- My Bookings.
+- Admin Dashboard for administrators only.
+- User profile information.
+- Logout action.
+
+### Mobile Navigation
+
+Use a responsive mobile menu or suitable compact navigation.
+
+Requirements:
+
+- Clearly indicate the active page.
+- Maintain consistent navigation across authenticated screens.
+- Hide admin navigation for regular users.
+- Make navigation keyboard accessible.
+- Avoid horizontal overflow.
+- Ensure menus close after navigation.
+
+Include a minimal footer where appropriate.
+
+## 11. Event Discovery Dashboard
+
+This is the main user-facing page and should receive significant visual attention.
+
+### Hero Section
+
+Create an attractive event discovery hero section with:
+
+- A strong heading such as "Discover your next experience".
+- A concise supporting description.
+- A prominent search input.
+- A tasteful event-themed visual treatment.
+
+Keep the hero compact enough that users can immediately discover events.
+
+### Category Navigation
+
+Provide category filters based on actual supported event categories.
+
+Examples:
+
+- All Events
+- Concerts
+- Conferences
+- Sports
+- Theatre
+
+Use appropriate Lucide icons.
+
+Category selection must actually filter backend results.
+
+Do not hardcode categories in a way that prevents displaying other valid categories.
+
+### Event Results
+
+Display upcoming events using a responsive card grid.
+
+Suggested layout:
+
+- Desktop: three or four columns depending on available width.
+- Tablet: two columns.
+- Mobile: one column.
+
+Include a result count and useful sorting controls if supported.
+
+If sorting is performed locally, apply it consistently to the returned results and do not imply server-side sorting.
+
+### Event Cards
+
+Each event card should display:
+
+- Category-based visual.
+- Event name.
+- Category.
+- Venue.
+- Formatted event date and time.
+- Ticket price.
+- Available seats.
+- Availability status.
+- Book Tickets button.
+
+Use meaningful availability indicators:
+
+- Available.
+- Selling fast, based on a clearly defined seat threshold.
+- Sold out.
+- Event started, if applicable.
+
+Do not display fabricated popularity metrics, ratings, discounts or attendance counts.
+
+Disable booking for sold-out events and events that have already started.
+
+Handle events that become unavailable while the user is viewing the page.
+
+Format prices according to the backend monetary representation.
+
+Do not accidentally multiply or divide monetary values twice.
+
+## 12. Search and Filtering
+
+Implement fully functional event search using the actual backend search endpoint.
+
+Support all assessment-required filters:
+
+- Event name.
+- Venue.
+- Category.
+- Date range.
+- Minimum price.
+- Maximum price.
+
+Use the actual backend query parameter names.
+
+Requirements:
+
+- Support combining filters.
+- Debounce text search where appropriate.
+- Prevent stale responses from replacing newer search results.
+- Validate date and price ranges.
+- Omit empty query parameters.
+- Provide an Apply Filters action where useful.
+- Provide Clear Filters.
+- Display active filters.
+- Display the number of matching events.
+- Show a meaningful no-results state.
+- Provide a mobile-friendly filter interface.
+
+Use a clean desktop filter bar or filter sidebar.
+
+On mobile, use a compact expandable panel or accessible drawer.
+
+Do not implement backend-required filtering using only hardcoded frontend data.
+
+## 13. Ticket Booking Experience
+
+Implement a polished booking modal or booking drawer.
+
+When the user clicks Book Tickets, display:
+
+- Event name.
+- Venue.
+- Event date and time.
+- Price per ticket.
+- Available seats.
+- Ticket quantity selector.
+- Decrease and increase controls.
+- Total booking price.
+- Confirm Booking button.
+- Cancel or close action.
+
+Requirements:
+
+- Default quantity to one.
+- Accept positive integer quantities only.
+- Prevent quantities exceeding displayed availability.
+- Calculate the displayed total correctly.
+- Disable invalid quantity controls.
+- Disable duplicate submissions.
+- Display a loading state while booking.
+- Call the actual booking API.
+- Display meaningful backend errors.
+- Handle availability changes and concurrent booking conflicts.
+- Refresh event availability after successful booking.
+- Display a clear booking confirmation.
+- Provide an action to view My Bookings.
+
+The backend remains authoritative for final price and seat availability.
+
+Use the returned booking information to display confirmed totals when available.
+
+Never show a successful booking until the backend confirms success.
+
+Do not add fake payment processing, checkout gateways or payment-related features that are not part of the assessment.
+
+Ensure the modal supports:
+
+- Keyboard navigation.
+- Escape to close when safe.
+- Focus management.
+- Accessible labels.
+- Focus restoration after closing.
+
+## 14. My Bookings Page
+
+Create a visually appealing personal booking management page.
+
+Fetch bookings from the actual authenticated user's booking endpoint.
+
+Include:
+
+- Page heading.
+- Short supporting description.
+- Total bookings count.
+- Confirmed bookings count.
+- Cancelled bookings count.
+- Upcoming bookings count, if derivable.
+
+All summary values must come from actual booking data.
+
+Provide filters or tabs for:
+
+- All bookings.
+- Confirmed bookings.
+- Cancelled bookings.
+
+Display booking information:
+
+- Event name.
+- Event category.
+- Venue.
+- Event date and time.
+- Booking date and time.
+- Number of tickets.
+- Historical total booking price.
+- Booking status.
+- Booking reference or ID where appropriate.
+
+Use clear status badges for CONFIRMED and CANCELLED.
+
+Preserve the historical total price returned by the backend.
+
+Do not recalculate historical booking prices using the event's current ticket price.
+
+### Booking Cancellation
+
+Display a Cancel Booking action only when cancellation is allowed.
+
+Requirements:
+
+- Only confirmed bookings before the event start time can be cancelled.
+- Show a confirmation dialog before cancellation.
+- Explain that cancellation returns the tickets to event availability.
+- Prevent duplicate cancellation requests.
+- Call the actual cancellation endpoint.
+- Refresh booking data after successful cancellation.
+- Display the updated booking status.
+- Display meaningful errors if cancellation is rejected.
+- Never remove cancelled bookings from booking history.
+
+Do not allow cancellation of already cancelled bookings or events that have started.
+
+Include attractive loading and empty states.
+
+## 15. Admin Dashboard
+
+Create a dedicated administrator experience.
+
+Use a professional dashboard layout with responsive navigation.
+
+Include:
+
+- Dashboard overview.
+- Manage Events.
+- Create Event.
+- Seat Management.
+- Link to the regular event discovery experience.
+
+Display useful summary metrics derived from real available backend data.
+
+Examples:
+
+- Upcoming events.
+- Available seats across upcoming events.
+- Sold-out upcoming events.
+- Event categories.
+
+Do not invent revenue, total user counts, total booking counts or analytics when the backend does not expose the required data.
+
+Clearly label metrics according to the data they represent.
+
+Do not introduce unnecessary backend analytics endpoints.
+
+## 16. Admin Event Management
+
+Create a responsive event management interface.
+
+Use a clean table on desktop and a usable card-based layout on smaller screens.
+
+Display:
+
+- Event code.
+- Event name.
+- Category.
+- Venue.
+- Event date and time.
+- Ticket price.
+- Available seats.
+- Availability status.
+- Actions.
+
+Actions:
+
+- Edit.
+- Add Seats.
+- Delete.
+
+Include:
+
+- Search.
+- Category filtering.
+- Create Event button.
+- Loading state.
+- Empty state.
+- Error state.
+
+Use actual backend event listing and search functionality.
+
+If the backend only exposes upcoming events, clearly scope the management interface to upcoming events. Do not pretend that past events are included.
+
+## 17. Create Event Form
+
+Implement a complete admin event creation form.
+
+Fields must match the actual backend schema:
+
+- Event code.
+- Event name.
+- Venue.
+- Category.
+- Date and time.
+- Ticket price.
+- Available seats.
+
+Requirements:
+
+- Match backend validation.
+- Validate required fields.
+- Validate monetary values.
+- Validate seat counts.
+- Handle event date requirements.
+- Convert local date and time correctly to the format expected by the backend.
+- Prevent timezone conversion errors.
+- Handle duplicate event codes.
+- Display inline validation messages.
+- Prevent duplicate submissions.
+- Show success feedback.
+- Navigate back to event management after successful creation.
+
+Use a well-designed form with clear labels, logical grouping and appropriate input controls.
+
+Do not add fields that the backend does not support.
+
+## 18. Edit Event Form
+
+Reuse appropriate form components and validation logic from event creation.
+
+Requirements:
+
+- Load existing event data using supported backend endpoints or previously fetched data.
+- Ensure direct navigation and page refresh work where the available API permits.
+- Prefill existing values.
+- Allow editing supported event fields.
+- Preserve the event ID.
+- Handle duplicate event codes.
+- Convert prices and date values correctly.
+- Handle missing events.
+- Display backend errors.
+- Refresh event data after successful update.
+
+Do not accidentally reset seat inventory or overwrite unrelated event fields.
+
+Follow the actual backend update semantics.
+
+Do not invent a GET /api/events/:id endpoint if it does not exist.
+
+## 19. Add Seats
+
+Create a dedicated Add Seats modal.
+
+Display:
+
+- Event name.
+- Current available seats.
+- Additional seats input.
+- Projected available seats.
+- Confirm action.
+
+Requirements:
+
+- Accept positive integer quantities only.
+- Call the actual add-seats endpoint.
+- Prevent duplicate submissions.
+- Display backend errors.
+- Refresh the updated event after success.
+- Display the actual returned seat availability.
+
+Do not replace the existing seat count with the additional quantity.
+
+## 20. Delete Event
+
+Implement event deletion with a clear confirmation dialog.
+
+Requirements:
+
+- Display the event name.
+- Explain that deletion is permanent.
+- Provide Cancel and Delete actions.
+- Prevent duplicate requests.
+- Handle HTTP 204 responses correctly.
+- Remove or refresh the deleted event after success.
+- Display backend conflict errors when booking history prevents deletion.
+- Never silently delete associated booking history.
+
+Use destructive button styling consistently.
+
+## 21. Reusable UI Components
+
+Create reusable components where they provide actual value.
+
+Examples:
+
+- Button.
+- Input.
+- Select.
+- FormField.
+- Modal.
+- ConfirmationDialog.
+- StatusBadge.
+- LoadingSpinner.
+- Skeleton.
+- EmptyState.
+- ErrorState.
+- Toast notification.
+- EventCard.
+- BookingCard.
+- PriceDisplay.
+- QuantitySelector.
+- PageHeader.
+
+Avoid building a massive custom design system.
+
+Keep components simple, accessible and consistent.
+
+Use reusable date and currency formatting utilities.
+
+Use a consistent notification system for successful and failed operations.
+
+Do not use browser alert or confirm dialogs as the primary user experience.
+
+## 22. Responsive Design and Accessibility
+
+The entire application must work properly on:
+
+- Mobile phones.
+- Tablets.
+- Laptops.
+- Desktop monitors.
+
+Verify layouts at approximately:
+
+- 375px.
+- 768px.
+- 1024px.
+- 1440px.
+
+Requirements:
+
+- No unintended horizontal scrolling.
+- Responsive navigation.
+- Responsive cards and forms.
+- Usable admin tables on mobile.
+- Touch-friendly controls.
+- Visible keyboard focus.
+- Semantic HTML.
+- Accessible form labels.
+- Accessible dialogs.
+- Meaningful button names.
+- Sufficient color contrast.
+- Reduced-motion support where appropriate.
+
+Do not rely on color alone to communicate important statuses.
+
+## 23. Loading, Error and Empty States
+
+Every asynchronous screen must handle:
+
+- Initial loading.
+- Successful data loading.
+- Empty results.
+- Request failures.
+- Authentication expiration.
+- Mutation loading.
+- Mutation success.
+- Mutation failure.
+
+Use skeletons for appropriate data-loading screens.
+
+Provide Retry actions for recoverable failures.
+
+Avoid blank screens and unhandled promise rejections.
+
+Prevent outdated requests from overwriting newer state.
+
+Do not show fake success notifications.
+
+Do not leave buttons permanently disabled after failed requests.
+
+## 24. Strict Test-Driven Development
+
+Although this is one autonomous task, follow genuine Red-Green-Refactor throughout frontend development.
+
+Do not implement the entire frontend and write tests afterward.
+
+For every meaningful functional feature:
+
+### RED
+
+- Write meaningful behavior-focused tests before implementing the feature.
+- Run the tests.
+- Verify that they fail for expected behavioral reasons.
+- Use minimal scaffolding where required.
+- Do not treat broken imports or compilation failures as valid Red results.
+- Commit the failing tests separately.
+
+### GREEN
+
+- Implement the minimum production code needed to satisfy the tests.
+- Run the new tests.
+- Run the existing frontend test suite.
+- Verify that TypeScript compilation succeeds.
+- Commit the working implementation separately.
+
+### REFACTOR
+
+- Improve code quality, component responsibilities, naming, duplication or reusable logic where meaningful.
+- Preserve observable behavior.
+- Run the complete frontend test suite.
+- Commit genuine refactoring separately.
+- Do not manufacture unnecessary refactoring commits.
+
+Proceed automatically between stages after verifying the required results.
+
+Use chore commits for infrastructure configuration.
+
+Use style commits for purely visual refinements that do not change behavior.
+
+Do not hide functional implementation inside style or chore commits to bypass TDD.
+
+## 25. Frontend Testing Requirements
+
+Use Vitest and React Testing Library.
+
+Configure:
+
+- jsdom environment.
+- jest-dom matchers.
+- Test setup.
+- Test cleanup.
+- Coverage support.
+- Appropriate npm test scripts.
+
+Test observable behavior rather than implementation details.
+
+Cover at least the following:
+
+### Authentication
+
+- Registration form validation.
+- Password confirmation mismatch.
+- Successful registration.
+- Duplicate registration errors.
+- Login form validation.
+- Successful login.
+- Invalid credentials.
+- Authentication persistence.
+- Logout.
+- Protected route redirects.
+- Admin route protection.
+- Expired authentication handling.
+
+### Event Discovery
+
+- Rendering upcoming events.
+- Loading states.
+- Empty event results.
+- API failure handling.
+- Category selection.
+- Search query submission.
+- Combined filters.
+- Clearing filters.
+- Correct price and date formatting.
+- Sold-out event booking restrictions.
+
+### Booking
+
+- Opening the booking dialog.
+- Ticket quantity increment and decrement.
+- Minimum and maximum quantity restrictions.
+- Correct displayed total.
+- Successful booking.
+- Insufficient availability errors.
+- Duplicate submission prevention.
+- Event availability refresh after booking.
+
+### My Bookings
+
+- Rendering personal bookings.
+- Confirmed and cancelled statuses.
+- Booking filters.
+- Historical total price display.
+- Cancellation eligibility.
+- Cancellation confirmation.
+- Successful cancellation.
+- Cancellation failure handling.
+- Already cancelled booking restrictions.
+- Past event cancellation restrictions.
+
+### Admin
+
+- Admin navigation visibility.
+- Regular user admin access restrictions.
+- Event creation validation.
+- Successful event creation.
+- Duplicate event code errors.
+- Event editing.
+- Add-seats validation.
+- Successful seat addition.
+- Delete confirmation.
+- Successful deletion.
+- Deletion conflict handling.
+
+### API Client
+
+- Correct authentication headers.
+- Correct request payloads.
+- Error response parsing.
+- HTTP 204 handling.
+- HTTP 401 handling.
+- Monetary conversion, if required.
+
+Mock API responses only inside isolated frontend tests.
+
+Use actual backend response structures for fixtures.
+
+Never weaken, skip or delete valid tests to make the suite pass.
+
+Avoid excessive snapshot tests and meaningless coverage tests.
+
+## 26. End-to-End Testing
+
+Use Playwright for a focused set of critical real-browser workflows.
+
+Run against the actual frontend and backend using an isolated persistent SQLite test database.
+
+Do not use the development database for destructive automated tests.
+
+Cover these workflows:
+
+### Regular User Workflow
+
+- Register or log in as a test user.
+- Discover upcoming events.
+- Search or filter events.
+- Book tickets.
+- Verify the booking appears in My Bookings.
+- Cancel the booking.
+- Verify the booking status changes to CANCELLED.
+- Verify seat availability is restored.
+
+### Admin Workflow
+
+- Log in as a test administrator.
+- Create an event.
+- Verify the event appears in event discovery or management.
+- Edit the event.
+- Add seats.
+- Delete an event without associated bookings.
+- Verify regular users cannot access admin functionality.
+
+Use deterministic test fixtures.
+
+Keep the end-to-end suite focused and maintainable.
+
+Do not introduce a large or unnecessarily complex browser testing framework.
+
+If browser installation or execution is blocked by the environment, report the actual blocker rather than claiming the tests passed.
+
+## 27. Implementation Sequence
+
+Execute the work in this order:
+
+1. Inspect the existing backend and frontend.
+2. Configure missing frontend dependencies and testing infrastructure.
+3. Establish design tokens and base styling.
+4. Implement API client and API types using TDD.
+5. Implement authentication state and protected routing using TDD.
+6. Implement login and registration using TDD.
+7. Implement responsive application navigation.
+8. Implement event discovery using TDD.
+9. Implement event search and filters using TDD.
+10. Implement ticket booking using TDD.
+11. Implement My Bookings using TDD.
+12. Implement booking cancellation using TDD.
+13. Implement admin dashboard.
+14. Implement admin event creation using TDD.
+15. Implement admin event editing using TDD.
+16. Implement add-seats functionality using TDD.
+17. Implement event deletion using TDD.
+18. Complete responsive styling and visual refinements.
+19. Add focused end-to-end tests.
+20. Verify the complete application and fix actual issues.
+
+Do not implement all functional features before writing their tests.
+
+## 28. Git Commit Rules
+
+Automatically create local Git commits throughout development.
+
+Keep commits small, meaningful and focused.
+
+Example commit messages:
+
+- chore: configure frontend testing infrastructure
+- style: establish frontend design system
+- test: add api client behavior tests
+- feat: implement centralized api client
+- test: add authentication context tests
+- feat: implement authentication state management
+- test: add login and registration form tests
+- feat: implement authentication pages
+- refactor: extract reusable authentication form components
+- test: add event discovery tests
+- feat: implement event discovery dashboard
+- test: add event search and filtering tests
+- feat: implement event search and filtering
+- test: add ticket booking interaction tests
+- feat: implement ticket booking dialog
+- test: add booking cancellation tests
+- feat: implement booking cancellation
+- test: add admin event management tests
+- feat: implement admin event management
+- style: refine responsive layouts and visual consistency
+- test: add end-to-end booking workflows
+
+Keep Red, Green and meaningful Refactor commits separate.
+
+Never squash, rewrite or fabricate TDD history.
+
+Every AI-assisted commit must include accurate AI co-authorship trailers separated from the commit subject or body by two empty lines.
+
+Credit the actual AI model performing the implementation.
+
+Include ChatGPT attribution for contributions derived from this prompt.
+
+For example, when Gemini is the implementation model:
+
+    git commit --cleanup=verbatim -m "feat: implement event discovery dashboard
+
+
+    Co-authored-by: Gemini <gemini@users.noreply.github.com>
+    Co-authored-by: ChatGPT <chatgpt@users.noreply.github.com>"
+
+Stage only relevant files.
+
+Do not commit:
+
+- node_modules.
+- Environment secrets.
+- JWT secrets.
+- SQLite database files.
+- Build output.
+- Coverage output.
+- Playwright temporary results.
+- Browser binaries.
+- Sensitive logs.
+
+Commit package lock files and safe configuration templates.
+
+Do not automatically push commits.
+
+## 29. Final Integration and Verification
+
+Before finishing, verify the complete application.
+
+### Backend
+
+- Backend dependencies are installed.
+- Existing backend tests pass.
+- Prisma Client is generated.
+- Development database is initialized.
+- Development seed data is available.
+- Backend starts successfully.
+
+### Frontend
+
+- Dependencies are installed.
+- TypeScript type checking passes.
+- Production build passes.
+- Frontend tests pass.
+- Coverage command runs successfully.
+- Frontend starts successfully.
+- Vite API proxy works.
+
+### Browser Verification
+
+Use the browser to inspect the actual running application.
+
+Verify:
+
+- Login page.
+- Registration page.
+- Event discovery dashboard.
+- Event search and filters.
+- Ticket booking dialog.
+- My Bookings page.
+- Booking cancellation.
+- Admin dashboard.
+- Admin event management.
+- Event creation.
+- Event editing.
+- Add seats.
+- Event deletion.
+- Mobile layouts.
+
+Check browser console errors and failed network requests.
+
+Fix actual UI, integration and responsive layout issues.
+
+Verify real API requests rather than relying only on mocked frontend tests.
+
+Verify that the complete regular-user and admin workflows work against the backend.
+
+Do not claim successful verification unless the relevant commands and workflows were actually executed.
+
+## 30. Scope Restrictions
+
+- Focus on delivering a complete, working frontend.
+- Do not unnecessarily rewrite the backend.
+- Do not modify existing backend API contracts without a genuine requirement.
+- Do not create README documentation.
+- Do not create architecture documents.
+- Do not create separate test report documents.
+- Do not generate submission documentation.
+- Do not add payment gateways.
+- Do not add email services.
+- Do not add external authentication providers.
+- Do not add Redis, Docker or cloud infrastructure.
+- Do not add unnecessary analytics endpoints.
+- Do not deploy the application.
+- Do not implement unsupported features simply to make the interface look impressive.
+- Do not stop between development stages unless a genuine blocker requires my input.
+
+The final result must be a beautiful, responsive, maintainable and fully functional Event Ticket Booking System that satisfies the Incubyte assessment and integrates correctly with the existing backend.
+
+Start implementation now and continue autonomously until the complete frontend is implemented, tested and verified.
+
+Updated .gitignore and created frontend/vitest.config.ts and frontend/src/test/setup.ts; waiting for the frontend dependency install check.
+
+Re-running frontend dependency installation outside the sandbox; waiting for it to finish.
+
+Created frontend/e2e/globalSetup.ts, frontend/playwright.config.ts, and frontend/e2e/booking-workflows.spec.ts; waiting for Chromium extraction to finish.
+
+Playwright E2E tests are running against the real Express backend (with test.db) and Vite dev server; waiting for completion.
+
+Re-running Playwright E2E workflows against the real backend and Vite dev server.
+
+Re-running Playwright E2E workflows with exact status badge assertions.
+
+Running final backend verification (tests, typecheck, and build).
+
+Running final frontend typecheck, Vite build, coverage suite, and Playwright E2E tests.
+
+The complete EventHub frontend has been implemented using Red-Green-Refactor TDD, integrated with the existing Express/Prisma backend, and verified across unit/integration tests, TypeScript checks, production build, and Playwright end-to-end workflows.
+
+Implemented Frontend Architecture & Features
+Design System & Reusable Components:
+frontend/src/index.css and frontend/index.html: Tailwind CSS v4 @theme dark-mode tokens (#09090B primary background, #18181B card surface, #8B5CF6 accent, #22C55E success, #F59E0B warning, #EF4444 error), focus-visible styling, and prefers-reduced-motion support.
+Reusable UI primitives in frontend/src/components/common/: Button, Input, PasswordInput, Select, FormField, Modal (focus restoration + Escape handling), ConfirmationDialog, StatusBadge, PriceDisplay, QuantitySelector, LoadingSpinner, Skeleton, EmptyState, ErrorState, PageHeader, and toast notifications in ToastContext.tsx.
+API Client, Types & Formatting:
+api.ts, apiClient.ts, authService.ts, eventService.ts, bookingService.ts, and format.ts: relative /api calls proxied to localhost:5000, bearer token attachment, HTTP 204 handling, 401 session expiration handling (skipping login 401s), AbortSignal cancellation, and major-unit currency formatting without double conversion.
+Authentication, Route Guards & Navigation:
+AuthContext.tsx & useAuth.ts: sessionStorage persistence (eventhub_session), JWT exp validation on load and timer expiration, and automatic cleanup on 401.
+ProtectedRoute.tsx, AdminRoute.tsx, PublicOnlyRoute.tsx, AppLayout.tsx, App.tsx, and NotFoundPage.tsx.
+LoginPage.tsx and RegisterPage.tsx with AuthLayout.tsx.
+Event Discovery, Search & Ticket Booking:
+EventsPage.tsx, EventCard.tsx, categoryMeta.ts, and BookTicketsModal.tsx: category filters, debounced search, expandable multi-filter bar (venue, dateFrom, dateTo, minPrice, maxPrice) with range validation and stale-response cancellation, availability badges (Available, Selling fast, Sold out, Event started), and transactional ticket booking modal refreshing availability on completion.
+Personal Bookings & Cancellation:
+MyBookingsPage.tsx and BookingCard.tsx: real booking summary metrics, All / Confirmed / Cancelled tabs, preserved historical totalPrice, and pre-event CONFIRMED cancellation with confirmation dialog.
+Admin Dashboard & Event Management:
+AdminDashboardPage.tsx, AdminEventsPage.tsx, EventForm.tsx, CreateEventPage.tsx, EditEventPage.tsx, and AddSeatsModal.tsx: upcoming-event metrics, responsive table/cards, create/edit forms (loading via location.state or /api/events fallback on refresh), atomic add-seats modal with projected total, and permanent delete confirmation surfacing 409 booking-history conflicts.
+Verification Results
+Backend:
+npm test: 15 test files passed, 67 tests passed
+npm run typecheck and npm run build: exited with code 0
+Frontend:
+npm run typecheck (tsc -b --noEmit): exited with code 0
+npm run build (tsc -b && vite build): exited with code 0 (dist/assets/index-CDNmXhPS.css 47.24 kB, dist/assets/index-DB1iRyar.js 352.56 kB)
+npm run test:coverage (vitest run --coverage): 10 test files passed, 42 tests passed (83.79% Stmts, 72.15% Branch, 81.32% Funcs, 85.24% Lines)
+npm run test:e2e (playwright.config.ts, booking-workflows.spec.ts against the real Express backend + test.db + Vite dev proxy): 2 Chromium E2E workflows passed (20.5s), verifying full user registration/login/search/booking/cancellation/seat-restoration, admin CRUD/add-seats/delete, admin route protection, zero browser console errors, and zero horizontal overflow at 375px, 768px, 1024px, and 1440px viewports.
+Git Status: Working tree is clean on main with separate Red, Green, style, and chore commits carrying Gemini and ChatGPT co-authorship trailers; nothing pushed remotely.
+can you generate readme file like below given code , just remove deployment like things that we havent done and change all things according to our project , also keep screenshot placeholder for login , register , filter , dashboard , mybookings , admindashboard and admin eventcreate other page ss i think not neccasary (if you think some page screenshot must be inlcuded then keep placeholder for that also) , note that my all commits code are done using ai whenever needed :
+<h1 align="center">🚗 LuxeDrive</h1>
+<h3 align="center">Premium Car Dealership &amp; Inventory Management System</h3>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/build-passing-brightgreen?style=flat-square" alt="Build Passing"/>
+  <img src="https://img.shields.io/badge/backend%20tests-62%2F62-brightgreen?style=flat-square" alt="Backend Tests"/>
+  <img src="https://img.shields.io/badge/frontend%20tests-47%2F47-brightgreen?style=flat-square" alt="Frontend Tests"/>
+  <img src="https://img.shields.io/badge/TDD-Red%20→%20Green%20→%20Refactor-ff6b6b?style=flat-square" alt="TDD"/>
+  <img src="https://img.shields.io/badge/license-MIT-blue?style=flat-square" alt="License"/>
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/Java-17-ED8B00?style=for-the-badge&logo=openjdk&logoColor=white" alt="Java 17"/>
+  <img src="https://img.shields.io/badge/Spring_Boot-3.5-6DB33F?style=for-the-badge&logo=spring-boot&logoColor=white" alt="Spring Boot"/>
+  <img src="https://img.shields.io/badge/React-19-61DAFB?style=for-the-badge&logo=react&logoColor=black" alt="React 19"/>
+  <img src="https://img.shields.io/badge/Vite-8-646CFF?style=for-the-badge&logo=vite&logoColor=white" alt="Vite 8"/>
+  <img src="https://img.shields.io/badge/PostgreSQL-16-4169E1?style=for-the-badge&logo=postgresql&logoColor=white" alt="PostgreSQL"/>
+  <img src="https://img.shields.io/badge/JWT-Auth-000000?style=for-the-badge&logo=json-web-tokens&logoColor=white" alt="JWT"/>
+  <img src="https://img.shields.io/badge/MUI-9-007FFF?style=for-the-badge&logo=mui&logoColor=white" alt="MUI"/>
+  <img src="https://img.shields.io/badge/Docker-Ready-2496ED?style=for-the-badge&logo=docker&logoColor=white" alt="Docker"/>
+</p>
+
+<br/>
+
+<details>
+<summary><h2>📑 Table of Contents</h2></summary>
+
+| # | Section | Description |
+|:---:|:---|:---|
+| 1 | [🌟 Project Overview](#-project-overview) | What LuxeDrive is and what it does |
+| 2 | [🏆 Why This Project Stands Out](#-why-this-project-stands-out) | Key highlights for evaluators |
+| 3 | [🔗 Live Demo](#-live-demo) | Deployed links & demo credentials |
+| 4 | [✨ Features](#-features) | Core features list |
+| 5 | [🎯 Skills Demonstrated](#-skills-demonstrated) | Technical competencies mapped to code |
+| 6 | [💻 Tech Stack](#-tech-stack) | Technologies used (backend & frontend) |
+| 7 | [🏗️ Architecture Overview](#%EF%B8%8F-architecture-overview) | System design, JWT flow, DB schema & TDD workflow diagrams |
+| 8 | [📁 Project Structure](#-project-structure) | Full directory tree |
+| 9 | [📷 Screenshots](#-screenshots) | Application screenshots |
+| 10 | [⚙️ Environment Variables](#%EF%B8%8F-environment-variables) | Configuration reference |
+| 11 | [🚀 Installation & Running Locally](#-installation--running-locally) | Step-by-step setup guide |
+| 12 | [📦 Build Instructions](#-build-instructions) | Production build commands |
+| 13 | [📖 API Documentation](#-api-documentation) | REST endpoint reference |
+| 14 | [🔒 Authentication & Security](#-authentication--security) | Security architecture & access matrix |
+| 15 | [🧪 Testing](#-testing) | How to run tests |
+| 16 | [📊 Test Report](#-test-report) | Full test results (109/109 passing) |
+| 17 | [🌐 Deployment](#-deployment) | Vercel & Render deployment details |
+| 18 | [💡 Design Decisions & Trade-offs](#-design-decisions--trade-offs) | Architectural reasoning & trade-offs |
+| 19 | [🔮 Future Improvements](#-future-improvements) | Planned enhancements |
+| 20 | [🤖 My AI Usage](#my-ai-usage) | Transparent AI usage disclosure |
+| 21 | [👤 Author](#-author) | Contact information |
+| 22 | [📄 License](#-license) | MIT License |
+
+</details>
+
+---
+
+## 🌟 Project Overview
+
+**LuxeDrive** is a full-stack car dealership inventory system built following a strict test-driven development (TDD) workflow. It pairs a robust Spring Boot / PostgreSQL backend with a polished, media-rich React single-page application (SPA).
+
+The application features a dark luxury aesthetic, role-based access control (Standard User and Admin), dynamic vehicle cataloging, inventory adjustment actions (purchasing and restocking), multi-parameter search and filtering, and a full-screen ambient video background with low-volume audio for an immersive showroom experience.
+
+---
+
+## 🏆 Why This Project Stands Out
+
+<table>
+  <tr>
+    <td align="center" width="25%">
+      <h3>🧪 109 Tests</h3>
+      <p>100% pass rate across<br/>62 backend + 47 frontend<br/>assertions with strict TDD</p>
+    </td>
+    <td align="center" width="25%">
+      <h3>🔐 Enterprise Security</h3>
+      <p>Stateless JWT auth,<br/>BCrypt hashing, role-based<br/>access on both tiers</p>
+    </td>
+    <td align="center" width="25%">
+      <h3>🏗️ Production Architecture</h3>
+      <p>Feature-based packages,<br/>JPA Specifications, Flyway<br/>migrations, global error handling</p>
+    </td>
+    <td align="center" width="25%">
+      <h3>🚀 Deployed Live</h3>
+      <p>CI/CD with Vercel +<br/>Render + Neon PostgreSQL,<br/>Dockerized backend</p>
+    </td>
+  </tr>
+</table>
+
+---
+
+## 🔗 Live Demo
+
+| | Link |
+|:---|:---|
+| 🌐 **Frontend App** | [LuxeDrive Web Client](https://car-dealership-inventory-system-rho.vercel.app) |
+| ⚡ **Backend API** | [LuxeDrive API Base](https://car-dealership-inventory-system-5pci.onrender.com) |
+
+### 🔑 Demo Credentials
+
+Use these credentials to explore the application without registering:
+
+| Role | Email | Password |
+|:---|:---|:---|
+| 👤 **Standard User** | `kishan@gmail.com` | `kishan` |
+| 🛡️ **Admin** | `admin@example.com` | `kishan@admin2` |
+
+> [!NOTE]
+> - **Frontend** is hosted and deployed on **Vercel**.
+> - **Backend** is deployed on **Render** (using PostgreSQL database hosted on **Neon**).
+> - **Inactivity Sleep**: Because Render uses a free instance, the backend service may spin down after periods of inactivity. It can take approximately **30–60 seconds** to wake up on the first API request.
+
+---
+
+## ✨ Features
+
+- 🔒 **Role-Based Token Authentication** — Secure token-based registration and login with automatic client route guards and server-side request verification using JWT.
+- 🚗 **Dynamic Showroom Dashboard** — A responsive card layout displaying real-time stock levels, pricing, category badges, and quick action buttons.
+- 🔍 **Advanced Search & Filtering** — Multi-criteria search on the backend (make, model, category, min/max price) matching with a responsive slide-out filters panel on the frontend.
+- 🛒 **Purchase Flow** — Real-time validation preventing purchase of out-of-stock items, with immediate quantity decrement.
+- 🛠️ **Admin Operations Hub** — Dedicated management page for Admin users with forms to add new vehicles, update existing details, delete entries, and restock quantities.
+- 🎵 **Showroom Ambiance** — Looping background video with subtle, low-volume soundtrack playback triggered on first user interaction for an immersive feel.
+
+---
+
+## 🎯 Skills Demonstrated
+
+> _This section maps the technical competencies demonstrated in this project to where they are implemented — useful for evaluators assessing specific skills._
+
+<table>
+  <tr>
+    <th align="left" width="30%">Skill Area</th>
+    <th align="left" width="70%">Where It's Applied</th>
+  </tr>
+  <tr>
+    <td><strong>🔧 Object-Oriented Design</strong></td>
+    <td>Feature-based package structure, entity inheritance, service/repository abstraction layers, DTO pattern for API contracts</td>
+  </tr>
+  <tr>
+    <td><strong>🗄️ Relational Databases</strong></td>
+    <td>PostgreSQL schema design, Flyway versioned migrations (V1–V3), JPA entity mappings, dynamic query building with <code>Specification&lt;Vehicle&gt;</code></td>
+  </tr>
+  <tr>
+    <td><strong>🔐 Application Security</strong></td>
+    <td>Stateless JWT authentication, BCrypt password hashing, Spring Security filter chain, CORS policy, role-based endpoint protection</td>
+  </tr>
+  <tr>
+    <td><strong>🌐 RESTful API Design</strong></td>
+    <td>Resource-oriented endpoints, proper HTTP verbs and status codes, request validation with Bean Validation API, global exception handling</td>
+  </tr>
+  <tr>
+    <td><strong>⚛️ Modern Frontend</strong></td>
+    <td>React 19 functional components, Context API state management, custom hooks (<code>useAuth</code>), protected route guards, Axios interceptors</td>
+  </tr>
+  <tr>
+    <td><strong>🎨 UI/UX Engineering</strong></td>
+    <td>Glassmorphism design system, MUI v9 theme customization, Framer Motion animations, responsive layouts, ambient media integration</td>
+  </tr>
+  <tr>
+    <td><strong>🧪 Testing & TDD</strong></td>
+    <td>109 assertions across 19 test suites, Red→Green→Refactor discipline, MockMvc for API tests, React Testing Library for component tests, JSDOM mocking</td>
+  </tr>
+  <tr>
+    <td><strong>🚀 DevOps & Deployment</strong></td>
+    <td>Multi-stage Docker builds, Vercel frontend CI/CD, Render backend deployment, Neon cloud PostgreSQL, environment-based configuration</td>
+  </tr>
+  <tr>
+    <td><strong>📝 Clean Code Practices</strong></td>
+    <td>Helper method extraction, single-responsibility services, Lombok boilerplate reduction, Oxlint code quality enforcement, descriptive commit messages</td>
+  </tr>
+</table>
+
+---
+
+## 💻 Tech Stack
+
+### Backend
+- **Framework:** Spring Boot 3.5.16 (Java 17)
+- **Security & Auth:** Spring Security (Stateless JWT token auth via io.jsonwebtoken 0.12.6)
+- **ORM & Database:** Spring Data JPA with PostgreSQL runtime driver
+- **Migrations:** Flyway Database Migrations (V1, V2, V3 scripts)
+- **Testing:** JUnit 5, Mockito, MockMvc, Spring Security Test
+- **Tooling:** Lombok, Maven Wrapper (`mvnw`), Validation API
+
+### Frontend
+- **Framework:** React 19.2.7 (Vite 8.1.1)
+- **UI Components:** Material-UI (MUI) v9.2.0 (with @emotion/react and @emotion/styled)
+- **Routing:** React Router DOM v7.18.1
+- **HTTP Client:** Axios v1.18.1 (configured with interceptors for JWT injection)
+- **Animations:** Framer Motion v12.42.2
+- **Testing:** Vitest v4.1.10, React Testing Library, JSDOM
+- **Linter:** Oxlint v1.71.0
+
+---
+
+## 🏗️ Architecture Overview
+
+The system uses a decoupled client-server architecture. The frontend application consumes RESTful APIs exposed by the backend Spring Boot server.
+
+```mermaid
+graph TD
+    subgraph FE["Frontend Client (React 19 & Vite 8)"]
+        AppRouter[AppRouter] --> ProtectedRoute[ProtectedRoute]
+        ProtectedRoute --> AdminPage[AdminVehiclesPage]
+        AppRouter --> Dashboard[DashboardPage]
+        AppRouter --> VehiclesPage[VehiclesPage]
+        AuthCtx[AuthContext] -. Provides Auth State .-> AppRouter
+        AxiosClient[Axios Client] -. Calls REST APIs .-> AuthCtx
+    end
+
+    subgraph BE["Backend Server (Spring Boot 3.5 & Java 17)"]
+        JwtFilter[JwtAuthenticationFilter] --> SecurityConfig[SecurityConfig]
+        SecurityConfig --> Controller[REST Controller]
+        Controller --> Service[Service Implementations]
+        Service --> Specification[JPA Specifications]
+        Service --> Repository[JPA Repositories]
+    end
+
+    subgraph DB["Database Layer (PostgreSQL)"]
+        Repository --> Postgres[(PostgreSQL Database)]
+        Flyway[Flyway Migrations] -. Schema Migrations .-> Postgres
+    end
+
+    AxiosClient ====>|JSON over HTTP + JWT| JwtFilter
+```
+
+### Key Architectural Patterns
+1. **Feature-Based Package Structure**: The backend is organized by business feature (`auth`, `vehicle`, `security`, `common`) to ensure clean separation of concerns and maintainability.
+2. **Stateless JWT Security**: Spring Security intercepts HTTP requests, parses the JWT header, and injects authentication details into the security context. No server-side sessions are maintained.
+3. **Repository Pattern & JPA Specifications**: High-performance database operations with Spring Data JPA and dynamically constructed SQL criteria for search queries using `Specification<Vehicle>`.
+4. **Global Exception Handling**: Dedicated backend global advisor to catch custom and validation exceptions, mapping them to standard JSON error structures and HTTP status codes.
+
+### 🔐 JWT Authentication Flow
+
+```mermaid
+sequenceDiagram
+    actor User
+    participant React as React Client
+    participant Axios as Axios Interceptor
+    participant Filter as JwtAuthFilter
+    participant Security as Spring Security
+    participant Controller as REST Controller
+    participant Service as Auth Service
+    participant DB as PostgreSQL
+
+    Note over User, DB: Registration Flow
+    User->>React: Fill register form
+    React->>Axios: POST /api/auth/register
+    Axios->>Filter: HTTP Request
+    Filter->>Controller: Public endpoint - pass through
+    Controller->>Service: registerUser(dto)
+    Service->>Service: BCrypt.hash(password)
+    Service->>DB: Save User entity
+    DB-->>Service: User saved
+    Service-->>React: 201 Created
+
+    Note over User, DB: Login Flow
+    User->>React: Enter credentials
+    React->>Axios: POST /api/auth/login
+    Axios->>Filter: HTTP Request
+    Filter->>Controller: Public endpoint - pass through
+    Controller->>Service: loginUser(dto)
+    Service->>DB: Find by email
+    DB-->>Service: User record
+    Service->>Service: BCrypt.verify(password)
+    Service->>Service: Generate JWT with claims
+    Service-->>React: 200 OK + JWT Token
+    React->>React: Store token in context
+
+    Note over User, DB: Authenticated Request
+    User->>React: Browse vehicles
+    React->>Axios: GET /api/vehicles
+    Axios->>Axios: Inject Bearer token header
+    Axios->>Filter: HTTP + Authorization header
+    Filter->>Filter: Extract & validate JWT
+    Filter->>Security: Set Authentication context
+    Security->>Controller: Authorized request
+    Controller->>Service: getVehicles()
+    Service->>DB: Query vehicles
+    DB-->>React: 200 OK + Vehicle list
+```
+
+### 🗄️ Database Schema
+
+```mermaid
+erDiagram
+    USERS {
+        bigint id PK
+        varchar name
+        varchar email UK
+        varchar password
+        varchar role
+    }
+
+    VEHICLES {
+        bigint id PK
+        varchar make
+        varchar model
+        varchar category
+        decimal price
+        integer quantity
+    }
+
+    
+```
+
+### 🔄 TDD Workflow
+
+Every feature was built following this strict cycle:
+
+```mermaid
+flowchart LR
+    RED["🔴 RED\nWrite Failing Test"] --> GREEN["🟢 GREEN\nMinimal Implementation"]
+    GREEN --> REFACTOR["🔵 REFACTOR\nClean & Optimize"]
+    REFACTOR --> COMMIT["✅ COMMIT\nAll Tests Pass"]
+    COMMIT --> RED
+
+    style RED fill:#dc3545,stroke:#a71d2a,color:#fff
+    style GREEN fill:#198754,stroke:#146c43,color:#fff
+    style REFACTOR fill:#0d6efd,stroke:#0a58ca,color:#fff
+    style COMMIT fill:#6f42c1,stroke:#59359a,color:#fff
+```
+
+### 📈 Git Discipline & TDD Commit History
+
+This project follows a strict **3-commit-per-feature** pattern, evidencing disciplined TDD:
+
+```
+Commit Pattern (per feature):
+┌──────────────────────────────────────────────────────────────────┐
+│  Commit 1:  🔴 RED    — Add failing tests for [feature]        │
+│  Commit 2:  🟢 GREEN  — Implement [feature] to pass tests      │
+│  Commit 3:  🔵 REFACTOR — Clean up [feature] implementation    │
+└──────────────────────────────────────────────────────────────────┘
+
+---
+
+## 📁 Project Structure
+
+.
+├── backend/                           # Spring Boot Backend Code
+│   ├── .mvn/                          # Maven Wrapper files
+│   ├── src/
+│   │   ├── main/
+│   │   │   ├── java/com/kishan/backend/
+│   │   │   │   ├── auth/              # Authentication Feature Module
+│   │   │   │   │   ├── controller/    # Auth API endpoints (register, login)
+│   │   │   │   │   ├── dto/           # Request/Response payloads
+│   │   │   │   │   ├── entity/        # User & Role JPA models
+│   │   │   │   │   ├── exception/     # Custom auth-related exceptions
+│   │   │   │   │   ├── repository/    # JPA repositories for User
+│   │   │   │   │   └── service/       # Business implementation of register & login
+│   │   │   │   ├── vehicle/           # Vehicle Feature Module
+│   │   │   │   │   ├── controller/    # Vehicle API endpoints (search, purchase, restock)
+│   │   │   │   │   ├── dto/           # Request/Response payloads
+│   │   │   │   │   ├── entity/        # Vehicle JPA model
+│   │   │   │   │   ├── exception/     # Custom inventory exceptions
+│   │   │   │   │   ├── repository/    # JPA repositories for Vehicle
+│   │   │   │   │   └── service/       # Business logic (CRUD, purchase, restock)
+│   │   │   │   ├── security/          # Spring Security & JWT Setup
+│   │   │   │   ├── common/            # Shared exception handlers
+│   │   │   │   └── BackendApplication.java # Spring Boot startup class
+│   │   │   └── resources/
+│   │   │       ├── db/migration/      # Flyway SQL schema scripts
+│   │   │       └── application.yaml   # Environment configuration
+│   │   └── test/                      # JUnit 5 & Mockito Tests
+│   ├── pom.xml                        # Maven dependency configuration
+│   └── mvnw.cmd                       # Maven executable for Windows
+│
+├── frontend/                          # React Single Page Application (SPA)
+│   ├── public/                        # Static public resources
+│   ├── src/
+│   │   ├── api/                       # Axios setup & HTTP client
+│   │   ├── assets/                    # Media files (background video, music)
+│   │   ├── components/                # Reusable UI components
+│   │   │   ├── common/                # Ambient video and audio controls
+│   │   │   └── vehicle/               # Vehicle display cards
+│   │   ├── context/                   # React Authentication Context state
+│   │   ├── hooks/                     # Custom React hooks (useAuth)
+│   │   ├── layouts/                   # Dashboard main layout with appbar
+│   │   ├── pages/                     # Main page components
+│   │   │   ├── admin/                 # Admin inventory management pages
+│   │   │   ├── DashboardPage.jsx      # Showroom display page
+│   │   │   ├── LoginPage.jsx          # Login screen
+│   │   │   ├── RegisterPage.jsx       # Registration screen
+│   │   │   └── VehiclesPage.jsx       # Search & filters page
+│   │   ├── routes/                    # Router mapping & Protected Routes
+│   │   ├── services/                  # API communication layer
+│   │   ├── utils/                     # Formatting utilities & constants
+│   │   ├── index.css                  # Global CSS variables & layout
+│   │   ├── theme.js                   # Material UI theme setup (glassmorphic)
+│   │   └── main.jsx                   # React DOM entry point
+│   ├── package.json                   # NPM script & dependencies
+│   ├── vite.config.js                 # Vite compile configurations
+│   └── setupTests.js                  # Vitest mock environment setup
+```
+
+---
+
+## 📷 Screenshots
+
+### Dashboard
+![Dashboard](./frontend/src/assets/photo1.png)
+
+### Search & Filter
+![Search & Filter](./frontend/src/assets/photo2.png)
+
+### Admin Panel
+![Admin Panel](./frontend/src/assets/photo3.png)
+
+### Login
+![Login](./frontend/src/assets/photo4.png)
+
+### Register
+![Register](./frontend/src/assets/photo5.png)
+
+---
+
+## ⚙️ Environment Variables
+
+The project uses environment variables to avoid hardcoding credentials. They are defined in the tables below:
+
+### Backend Variables (`backend`)
+
+| Variable Name | Description | Example / Placeholder Value |
+| :--- | :--- | :--- |
+| `DB_URL` | PostgreSQL Connection String | `jdbc:postgresql://ep-super-thunder-atsaxnet.c-9.us-east-1.aws.neon.tech/neondb?sslmode=require` |
+| `DB_USERNAME` | Database username | `neondb_owner` |
+| `DB_PASSWORD` | Database password | `your_postgres_password` |
+| `JWT_SECRET` | Secret key used to sign JWTs (min 256-bit) | `replace_with_secure_secret_containing_32_bytes_or_more` |
+| `PORT` | Spring Boot API server port | `8080` |
+| `FRONTEND_URL` | Origin allowed for CORS requests | `http://localhost:5173` |
+
+### Frontend Variables (`frontend`)
+
+| Variable Name | Description | Example / Placeholder Value |
+| :--- | :--- | :--- |
+| `VITE_API_BASE_URL` | Base URL of the backend REST API | `http://localhost:8080/api` |
+
+---
+
+## 🚀 Installation & Running Locally
+
+### Prerequisites
+- **Java Development Kit (JDK) 17** installed and configured.
+- **Node.js** (v18.x or higher) and **npm** installed.
+- A **PostgreSQL** database (e.g. local install or hosted at Neon).
+
+### Step 1: Clone the Repository
+```bash
+git clone https://github.com/kantariya/car-dealership-inventory-system.git
+cd car-dealership-inventory-system
+```
+
+### Step 2: Environment Configuration
+Create a `.env` file in the project root directory. Do not commit this file to Git.
+```env
+# Database Configuration
+DB_URL=jdbc:postgresql://localhost:5432/dealership_db
+DB_USERNAME=postgres
+DB_PASSWORD=your_password
+
+# Security Configuration
+JWT_SECRET=replace_with_secure_secret_containing_32_bytes_or_more
+
+# Frontend Configuration
+VITE_API_BASE_URL=http://localhost:8080/api
+FRONTEND_URL=http://localhost:5173
+```
+
+### Step 3: Run the Backend Service
+1. Open a new terminal in the root folder and navigate to `backend`:
+   ```bash
+   cd backend
+   ```
+2. Build and download dependencies:
+   ```bash
+   ./mvnw clean install
+   ```
+3. Run the Spring Boot application:
+   ```bash
+   ./mvnw spring-boot:run
+   ```
+* The backend will start on port `8080` (`http://localhost:8080`).
+* Flyway migrations run automatically on startup to initialize schemas.
+
+### Step 4: Run the Frontend Client
+1. Open a second terminal, navigate to `frontend`:
+   ```bash
+   cd frontend
+   ```
+2. Install npm dependencies:
+   ```bash
+   npm install
+   ```
+3. Configure the local environment variables file:
+   ```bash
+   # Copy the example file
+   cp .env.example .env
+   ```
+4. Start the Vite dev server:
+   ```bash
+   npm run dev
+   ```
+* The client dashboard will open at `http://localhost:5173`.
+
+---
+
+## 📦 Build Instructions
+
+### Backend Production Build
+To package the Spring Boot backend into a single executable `.jar` file, run:
+```bash
+cd backend
+./mvnw clean package -DskipTests
+```
+The output `.jar` file is saved under `backend/target/backend-0.0.1-SNAPSHOT.jar`.
+
+### Frontend Production Build
+To build the React application for production (generating static assets optimized for speed):
+```bash
+cd frontend
+npm run build
+```
+The optimized bundle will be created in the `frontend/dist` folder, ready to be served or uploaded.
+
+---
+
+## 📖 API Documentation
+
+The backend REST API is secure, mapping authorization permissions to user roles.
+
+### Authentication Endpoints
+| HTTP Method | Endpoint | Description | Request Body | Authorization |
+| :--- | :--- | :--- | :--- | :--- |
+| `POST` | `/api/auth/register` | Register a new user | `{"name", "email", "password", "role"}` | Public |
+| `POST` | `/api/auth/login` | Authenticate & get JWT | `{"email", "password"}` | Public |
+
+### Vehicles Management Endpoints
+| HTTP Method | Endpoint | Description | Request Body | Authorization |
+| :--- | :--- | :--- | :--- | :--- |
+| `POST` | `/api/vehicles` | Add a new vehicle | `CreateVehicleRequest` | Admin Only |
+| `GET` | `/api/vehicles` | List all available vehicles | *None* | Authenticated |
+| `GET` | `/api/vehicles/search` | Search vehicles with filters | *Query Params* (make, model, category, etc.) | Authenticated |
+| `PUT` | `/api/vehicles/{id}` | Update vehicle details | `UpdateVehicleRequest` | Admin Only |
+| `DELETE` | `/api/vehicles/{id}` | Delete a vehicle | *None* | Admin Only |
+
+### Inventory & Stock Endpoints
+| HTTP Method | Endpoint | Description | Request Body | Authorization |
+| :--- | :--- | :--- | :--- | :--- |
+| `POST` | `/api/vehicles/{id}/purchase` | Purchase vehicle (decrement stock by 1) | *None* | Authenticated |
+| `POST` | `/api/vehicles/{id}/restock` | Restock vehicle (increment stock) | `{"quantity"}` | Admin Only |
+
+---
+
+## 🔒 Authentication & Security
+
+1. **Password Encryption**: All passwords stored in the database are hashed using the **BCrypt** hashing algorithm via Spring Security.
+2. **Stateless JWT Authorization**:
+   - On a successful login, the server responds with a signed JSON Web Token (JWT).
+   - The token contains claims for user ID, email, name, and role.
+   - The frontend stores the token in memory and cookies/local storage.
+   - The frontend Axios client includes the token in the `Authorization: Bearer <token>` header of every outgoing request.
+3. **Route Guards**:
+   - React router guards (`ProtectedRoute`) block access to the dashboard for unauthenticated users.
+   - Admin routes (`/admin/vehicles`) are locked specifically to users with the `ADMIN` role.
+   - Database operations (write/edit/delete/restock) verify the role claims on the server-side, preventing unauthorized REST calls.
+
+### Security Matrix
+
+| Endpoint | Public | User | Admin |
+|:---|:---:|:---:|:---:|
+| `POST /api/auth/register` | ✅ | ✅ | ✅ |
+| `POST /api/auth/login` | ✅ | ✅ | ✅ |
+| `GET /api/vehicles` | ❌ | ✅ | ✅ |
+| `GET /api/vehicles/search` | ❌ | ✅ | ✅ |
+| `POST /api/vehicles/{id}/purchase` | ❌ | ✅ | ✅ |
+| `POST /api/vehicles` | ❌ | ❌ | ✅ |
+| `PUT /api/vehicles/{id}` | ❌ | ❌ | ✅ |
+| `DELETE /api/vehicles/{id}` | ❌ | ❌ | ✅ |
+| `POST /api/vehicles/{id}/restock` | ❌ | ❌ | ✅ |
+
+---
+
+## 🧪 Testing
+
+LuxeDrive was developed using strict **Test-Driven Development (TDD)**: no production code was written before a corresponding failing test was created and committed (Red -> Green -> Refactor cycle).
+
+### Executing Backend Tests
+To run the Spring Boot unit and integration tests (JUnit 5, Mockito, MockMvc):
+```bash
+cd backend
+./mvnw test
+```
+
+### Executing Frontend Tests
+To run the React component, hooks, and context tests (Vitest, React Testing Library):
+```bash
+cd frontend
+npm run test:run
+```
+
+---
+
+## 📊 Test Report
+
+Both backend and frontend test suites pass with a **100% success rate**.
+
+```
+================================================================================
+                                 TEST RESULTS SUMMARY
+================================================================================
+Backend (JUnit 5 & Mockito):
+  ✔ Active Test Suites: 8
+  ✔ Passing Test Assertions: 62 / 62
+  ✔ Failed / Skipped Tests: 0
+  ✔ Components covered: AuthController, VehicleController, JwtService,
+                        SecurityConfig, GlobalExceptionHandler, Service Layers.
+
+Frontend (Vitest & Testing Library):
+  ✔ Active Test Files: 11
+  ✔ Passing Test Assertions: 47 / 47
+  ✔ Failed / Skipped Tests: 0
+  ✔ Components covered: AppRouter, AuthContext, MainLayout, DashboardPage,
+                        VehiclesPage, RegisterPage, LoginPage, AdminVehiclesPage,
+                        BackgroundVideo, BackgroundAudio, ProtectedRoute.
+================================================================================
+```
+
+### Detailed Test Execution Breakdown
+
+#### Backend Test Suite
+- `BackendApplicationTests`: App Context Load (1/1 passed)
+- `AuthControllerTest`: API registration and login validations (6/6 passed)
+- `AuthServiceImplTest`: Hashing, JWT creation, repository integration (6/6 passed)
+- `GlobalExceptionHandlerTest`: Validations, resource not found, out of stock, unauthorized error formatting (5/5 passed)
+- `JwtServiceTest`: Token generation, claim extractions, signature validation (3/3 passed)
+- `SecurityConfigTest`: Verification of public vs private route mappings (2/2 passed)
+- `VehicleControllerTest`: CRUD endpoints, security intercept checks, purchase, restock permissions (26/26 passed)
+- `VehicleServiceImplTest`: Business validation, quantity boundaries, transactional persistence (13/13 passed)
+- **Total Backend Assertions: 62 / 62 Passed**
+
+#### Frontend Test Suite
+- `AppRouter`: Route routing, protected paths, admin validation (6/6 passed)
+- `MainLayout`: Navigation controls, responsive layout, sidebar role bindings (3/3 passed)
+- `DashboardPage`: Grid view loading skeleton, inventory render, action dispatching (6/6 passed)
+- `AuthContext`: Log in state, storage sync, log out resets (7/7 passed)
+- `BackgroundAudio`: Interaction triggering, soundtrack playback controls (2/2 passed)
+- `ProtectedRoute`: Authentication redirection state (2/2 passed)
+- `LoginPage`: Rendering, field updates, submit actions, login response bounds (4/4 passed)
+- `BackgroundVideo`: Autoplay properties, cover styling, muted initialization (2/2 passed)
+- `VehiclesPage`: Grid layout, filtering states, category binding (5/5 passed)
+- `AdminVehiclesPage`: CRUD actions, add modal inputs, edit modal, delete confirmations, restock inputs (5/5 passed)
+- `RegisterPage`: Validation error states, register trigger (5/5 passed)
+- **Total Frontend Assertions: 47 / 47 Passed**
+
+---
+
+## 🌐 Deployment
+
+### Frontend (Vercel)
+The React application is deployed on **Vercel**:
+- Built automatically from the Git repository branch (`main`).
+- Configured with `vercel.json` rewrite rules to allow Single Page Application (SPA) HTML5 routing:
+  ```json
+  {
+    "rewrites": [{ "source": "/(.*)", "destination": "/" }]
+  }
+  ```
+- Environment variables: `VITE_API_BASE_URL` is set to point to the live Render API.
+
+### Backend (Render)
+The Spring Boot service is deployed on **Render**:
+- Linked to a Neon PostgreSQL Database instance.
+- Built using the Dockerfile located in the `backend/` directory:
+  - Multi-stage build compiling Java classes with Maven, and running on a lightweight Eclipse-Temurin JDK JRE image.
+- Environment variables set in Render: `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `JWT_SECRET`.
+
+---
+
+## 🔮 Future Improvements
+
+1. **Detailed Vehicle View Page** — Fully implement the `/vehicles/:id` route to show high-definition car photo galleries, dynamic performance specifications, and loan payment calculators.
+2. **Sort & Pagination** — Implement backend sorting and page indexing for vehicle lists to improve loading speeds for large scale inventories.
+3. **Advanced Dashboard Analytics** — Display sales graphs, stock depletion alerts, and category breakdown charts for Admin users.
+4. **Multipart Image Upload** — Support storing and loading vehicle images via AWS S3 instead of relying on local placeholder assets.
+5. **Real-time Notifications** — Implement WebSockets to notify other users immediately when a car goes out of stock or is refilled.
+
+---
+
+## 💡 Design Decisions & Trade-offs
+
+> _This section explains the reasoning behind key architectural choices — the kind of thinking that goes beyond "it works" into "here's why it works this way."_
+
+| Decision | Chosen Approach | Why | Trade-off |
+|:---|:---|:---|:---|
+| **Auth Strategy** | Stateless JWT | No session storage needed, scales horizontally, works seamlessly with SPA | Tokens can't be revoked server-side without a blacklist |
+| **Search Implementation** | JPA Specifications | Composable, type-safe dynamic queries without raw SQL | Slightly more verbose than JPQL for simple queries |
+| **DB Migrations** | Flyway (SQL-based) | Versioned, repeatable, works in CI/CD pipelines | Manual SQL scripts vs. auto-generated from entities |
+| **Frontend State** | React Context API | Sufficient for auth state, avoids Redux complexity | Would need Redux/Zustand for more complex global state |
+| **Styling** | MUI + Custom Theme | Rich component library, consistent glassmorphism theme | Larger bundle size vs. vanilla CSS |
+| **API Client** | Axios with Interceptors | Centralized JWT injection, automatic 401 redirect | Extra dependency vs. native Fetch API |
+| **Testing** | MockMvc (backend) + RTL (frontend) | Tests HTTP layer without server startup, tests user behavior not implementation | Integration tests would catch more cross-layer bugs |
+| **Deployment** | Vercel + Render (free tier) | Zero-cost hosting for portfolio projects | Cold starts on Render free tier (30-60s wake time) |
+
+---
+
+## My AI Usage
+
+This project was built solo using an AI-assisted, strict TDD workflow. AI tools acted as a pair-programmer for nearly every commit (51 of 54 commits in the project history are AI co-authored), but every line was reviewed, run, and understood before being committed. Below is a full, honest breakdown of what was used and how.
+
+### AI Tools Used
+- **Antigravity** (Google's agentic AI coding assistant, powered by Gemini) — the primary pair-programming tool used throughout backend and frontend development, appearing as `Co-authored-by: Antigravity` across the vast majority of commits.
+- **Gemini 3.5 Flash** — used specifically for drafting the architectural layout, structured tables, and test reports of this documentation.
+
+### How AI Was Used
+
+1. **Enforcing the Red → Green → Refactor TDD cycle**
+   Almost every feature in this repo followed a 3-commit pattern, and AI assisted at each stage:
+   - *RED* — AI helped draft the initial failing unit/integration tests (e.g. `AuthControllerTest`, `VehicleServiceImplTest`, `AppRouter` tests, `AdminVehiclesPage` CRUD tests) before any implementation existed.
+   - *GREEN* — AI helped write the minimum implementation code needed to make those tests pass (e.g. `AuthServiceImpl` registration/login logic, JWT generation via `JwtService`, vehicle purchase/restock endpoints, `DashboardPage` and `VehiclesPage` components).
+   - *REFACTOR* — AI assisted in cleaning up passing code, such as extracting helper methods (`findVehicleById`, `buildSearchSpecification`, `mapToResponse`, `validateInStock`) and simplifying Spring Security/JWT configuration.
+
+2. **Backend (Spring Boot) development**
+   - Spring Security & JWT authentication filter setup, including stateless session policy and role-based endpoint protection.
+   - Vehicle domain logic: creation, search (via JPA Specifications), update, deletion, purchase (with out-of-stock handling), and restocking, each backed by full unit and integration test coverage.
+   - Global exception handling (`GlobalExceptionHandler`) mapping custom exceptions to correct HTTP status codes (400, 401, 403, 404).
+   - PostgreSQL/Flyway configuration and environment-based Spring profiles (dev, prod, local).
+   - CORS configuration for local frontend integration.
+
+3. **Frontend (React) development**
+   - Project scaffolding: Vite config, dependency selection (MUI, Framer Motion, Axios, React Router), and the Axios instance with a JWT interceptor and 401 auto-redirect.
+   - `AuthContext`/`AuthProvider`, `ProtectedRoute`, `LoginPage`, and `RegisterPage`, including form validation and error handling.
+   - `DashboardPage`, `VehiclesPage` (search/filter panel), and `AdminVehiclesPage` (full CRUD + restock dialogs), plus the reusable `VehicleCard` component.
+   - Fixing recurring test issues surfaced during development, such as EMFILE errors from shallow MUI icon imports (resolved with deep imports), React 19 `act()` warnings, and `useMediaQuery`/`ThemeProvider` test wrapping.
+
+4. **Rebranding & ambient media integration**
+   - Built the `BackgroundVideo` and `BackgroundAudio` components (autoplay/loop/muted video background, low-volume audio triggered on first interaction), including their test suites and global Vitest mocks to avoid JSDOM memory issues.
+   - Renamed the project from an earlier working name ("AutoVault") to **LuxeDrive** across pages, layouts, and tests, and applied the glassmorphism visual overhaul (backdrop-filter blur, translucent MUI overrides) to showcase the new background media.
+   - Diagnosed and fixed flaky tests introduced by the media components — e.g. asserting on the `element.muted` DOM property instead of the attribute (since React binds `muted` as a property, not an attribute), and increasing timeouts on slower CI/VM test runs.
+
+### What I Did Myself
+- Reviewed, ran, and understood every AI-suggested change before committing it — no code was merged without being verified against the test suite.
+- Made all product and architecture decisions (feature scope, role-based access model, package structure, styling direction, rebrand to LuxeDrive).
+- Debugged failing/flaky tests and decided on the actual fixes to apply (AI proposed candidate fixes; I chose and validated the correct one in context).
+- Wrote and curated commit messages, and structured the overall TDD workflow that AI was directed to follow at each step.
+
+### Reflection
+Using AI as a consistent pair-programmer sped up the mechanical parts of TDD — scaffolding failing tests, wiring up boilerplate Spring Security config, and mocking browser media APIs in Vitest — while I stayed responsible for design decisions, debugging judgment calls, and final review. The most valuable use was in JPA Specification-based dynamic search queries and HTML5 media mocking, both of which are easy to get subtly wrong by hand. The biggest risk of leaning on AI this heavily is losing track of *why* a fix works; I mitigated that by keeping every change scoped to a single failing test and confirming the suite was green before moving on.
+
+---
+
+## 👤 Author
+
+- **Kishan Kantariya**
+- **GitHub**: [@kantariya](https://github.com/kantariya)
+
+
+---
+
+<p align="center">
+  <sub>Built with ❤️ using Test-Driven Development</sub><br/>
+  <sub>⭐ Star this repo if you found it helpful!</sub>
+</p>
+
+Updated README.md tailored to EventHub (Event Ticket Booking System), removing deployment sections and adapting all badges, architecture diagrams, file tree, environment variables, setup steps, API docs, security matrix, test report (67 backend + 42 frontend + 2 Playwright E2E = 111/111 passing), and design trade-offs to match the actual codebase.
+
+What Was Included
+Screenshot Placeholders (under ./screenshots/):
+login.png — Login page
+register.png — Register page
+dashboard.png — Event Discovery Dashboard
+filter.png — Search & Filter panel
+book-tickets.png — Book Tickets Modal (recommended core flow)
+my-bookings.png — My Bookings & Cancellation
+admin-dashboard.png — Admin Dashboard
+admin-events.png — Admin Manage Events (recommended for Edit / Add Seats / Delete showcase)
+admin-create-event.png — Admin Create Event form
+My AI Usage: Accurately reflects 52 of 53 commits co-authored by Gemini and ChatGPT across Red → Green 
+
+
+
+ChatGPT Conversations
+
+The following shared links contain the original ChatGPT conversations used during project development.
+
+- Conversation 1: https://chatgpt.com/share/6b1ebd8e-46f0-83ee-b863-6db4c5bd077e
+- Conversation 2: https://chatgpt.com/share/6b1ebd9e-4f28-83e8-8018-fce990f0e987
+- Conversation 3: https://chatgpt.com/share/6b1ebdc0-92fc-83ee-b0d1-45e7af706c26

@@ -54,7 +54,7 @@
 
 ## 🌟 Project Overview
 
-**EventHub** is a full-stack Event Ticket Booking System built for the Incubyte TDD Kata assessment using a strict **Red → Green → Refactor** test-driven development workflow. It pairs a layered **Node.js / TypeScript / Express / Prisma / SQLite** REST API with a modern, dark-themed **React 19 / Vite / Tailwind CSS v4** single-page application (SPA).
+**EventHub** is a full-stack Event Ticket Booking System built using a strict **Red → Green → Refactor** test-driven development workflow. It pairs a layered **Node.js / TypeScript / Express / Prisma / SQLite** REST API with a modern, dark-themed **React 19 / Vite / Tailwind CSS v4** single-page application (SPA).
 
 The platform supports role-based access control (`USER` and `ADMIN`), upcoming event discovery with multi-parameter search and filtering, transactional ticket booking with concurrency-safe seat reservation, personal booking history with historical price preservation and pre-event cancellation, and a full administrator operations suite.
 
@@ -678,7 +678,7 @@ This project was developed following a strict Red → Green → Refactor TDD wor
    - Generated this `README.md` structure and verified all metrics, file paths, and test breakdowns against actual project outputs.
 
 ### What I Did Myself
-- Set up the repository, supplied the authoritative Incubyte assessment specification, and directed each development phase.
+- Set up the repository, supplied the authoritative assessment specification, and directed each development phase.
 - Reviewed changes, ran local commands/commits, and maintained AI usage transparency and `prompts/` artifacts.
 - Verified application behavior and curated final submission deliverables (screenshots and personal reflection).
 
