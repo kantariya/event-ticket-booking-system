@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -103,7 +103,7 @@ describe("Ticket booking dialog", () => {
 
     const dialog = screen.getByRole("dialog");
     expect(dialog).toBeInTheDocument();
-    expect(screen.getByText(/3 seats available/i)).toBeInTheDocument();
+    expect(within(dialog).getByText(/3 seats available/i)).toBeInTheDocument();
 
     const decreaseBtn = screen.getByRole("button", {
       name: /decrease ticket quantity/i,
@@ -114,15 +114,15 @@ describe("Ticket booking dialog", () => {
     expect(decreaseBtn).toBeDisabled();
 
     await user.click(increaseBtn);
-    expect(screen.getByLabelText(/ticket quantity/i)).toHaveValue(2);
+    expect(screen.getByLabelText(/^ticket quantity$/i)).toHaveValue(2);
     expect(screen.getByTestId("booking-total")).toHaveTextContent("$99.98");
 
     await user.click(increaseBtn);
-    expect(screen.getByLabelText(/ticket quantity/i)).toHaveValue(3);
+    expect(screen.getByLabelText(/^ticket quantity$/i)).toHaveValue(3);
     expect(increaseBtn).toBeDisabled();
 
     await user.click(decreaseBtn);
-    expect(screen.getByLabelText(/ticket quantity/i)).toHaveValue(2);
+    expect(screen.getByLabelText(/^ticket quantity$/i)).toHaveValue(2);
 
     const confirmBtn = screen.getByRole("button", { name: /confirm booking/i });
     await user.click(confirmBtn);
