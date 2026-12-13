@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -272,7 +272,9 @@ describe("AuthContext and route guards", () => {
       "authed:alice@example.com"
     );
 
-    await expect(apiRequest("/events")).rejects.toThrow();
+    await act(async () => {
+      await expect(apiRequest("/events")).rejects.toThrow();
+    });
 
     await waitFor(() => {
       expect(screen.getByTestId("auth-state")).toHaveTextContent("guest");
