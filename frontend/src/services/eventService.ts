@@ -1,40 +1,62 @@
 import type {
+  AddSeatsRequest,
+  CreateEventRequest,
   EventDto,
   EventSearchFilters,
-  CreateEventRequest,
   UpdateEventRequest,
-  AddSeatsRequest,
 } from "../types/api";
+import { apiRequest } from "./apiClient";
 
-export async function fetchUpcomingEvents(_signal?: AbortSignal): Promise<EventDto[]> {
-  throw new Error("Not implemented");
+export function fetchUpcomingEvents(signal?: AbortSignal): Promise<EventDto[]> {
+  return apiRequest<EventDto[]>("/events", { signal });
 }
 
-export async function searchEvents(
-  _filters: EventSearchFilters,
-  _signal?: AbortSignal
+export function searchEvents(
+  filters: EventSearchFilters,
+  signal?: AbortSignal
 ): Promise<EventDto[]> {
-  throw new Error("Not implemented");
+  const params = new URLSearchParams();
+
+  for (const [key, value] of Object.entries(filters)) {
+    if (typeof value === "string" && value.trim().length > 0) {
+      params.set(key, value.trim());
+    }
+  }
+
+  const query = params.toString();
+  const path = query ? `/events/search?${query}` : "/events/search";
+  return apiRequest<EventDto[]>(path, { signal });
 }
 
-export async function createEvent(_payload: CreateEventRequest): Promise<EventDto> {
-  throw new Error("Not implemented");
+export function createEvent(payload: CreateEventRequest): Promise<EventDto> {
+  return apiRequest<EventDto>("/events", {
+    method: "POST",
+    body: payload,
+  });
 }
 
-export async function updateEvent(
-  _eventId: string,
-  _payload: UpdateEventRequest
+export function updateEvent(
+  eventId: string,
+  payload: UpdateEventRequest
 ): Promise<EventDto> {
-  throw new Error("Not implemented");
+  return apiRequest<EventDto>(`/events/${eventId}`, {
+    method: "PUT",
+    body: payload,
+  });
 }
 
-export async function deleteEvent(_eventId: string): Promise<void> {
-  throw new Error("Not implemented");
+export function deleteEvent(eventId: string): Promise<void> {
+  return apiRequest<void>(`/events/${eventId}`, {
+    method: "DELETE",
+  });
 }
 
-export async function addEventSeats(
-  _eventId: string,
-  _payload: AddSeatsRequest
+export function addEventSeats(
+  eventId: string,
+  payload: AddSeatsRequest
 ): Promise<EventDto> {
-  throw new Error("Not implemented");
+  return apiRequest<EventDto>(`/events/${eventId}/add-seats`, {
+    method: "POST",
+    body: payload,
+  });
 }

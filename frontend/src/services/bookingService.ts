@@ -3,18 +3,26 @@ import type {
   BookingWithEventDto,
   BookTicketsRequest,
 } from "../types/api";
+import { apiRequest } from "./apiClient";
 
-export async function bookEventTickets(
-  _eventId: string,
-  _payload: BookTicketsRequest
+export function bookEventTickets(
+  eventId: string,
+  payload: BookTicketsRequest
 ): Promise<BookingDto> {
-  throw new Error("Not implemented");
+  return apiRequest<BookingDto>(`/events/${eventId}/book`, {
+    method: "POST",
+    body: payload,
+  });
 }
 
-export async function fetchMyBookings(_signal?: AbortSignal): Promise<BookingWithEventDto[]> {
-  throw new Error("Not implemented");
+export function fetchMyBookings(
+  signal?: AbortSignal
+): Promise<BookingWithEventDto[]> {
+  return apiRequest<BookingWithEventDto[]>("/bookings/me", { signal });
 }
 
-export async function cancelBooking(_bookingId: string): Promise<BookingDto> {
-  throw new Error("Not implemented");
+export function cancelBooking(bookingId: string): Promise<BookingDto> {
+  return apiRequest<BookingDto>(`/bookings/${bookingId}/cancel`, {
+    method: "POST",
+  });
 }

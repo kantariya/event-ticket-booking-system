@@ -4,11 +4,20 @@ import type {
   RegisterRequest,
   RegisterResponse,
 } from "../types/api";
+import { apiRequest } from "./apiClient";
 
-export async function registerUser(_payload: RegisterRequest): Promise<RegisterResponse> {
-  throw new Error("Not implemented");
+export function registerUser(payload: RegisterRequest): Promise<RegisterResponse> {
+  return apiRequest<RegisterResponse>("/auth/register", {
+    method: "POST",
+    body: payload,
+    requiresAuth: false,
+  });
 }
 
-export async function loginUser(_payload: LoginRequest): Promise<LoginResponse> {
-  throw new Error("Not implemented");
+export function loginUser(payload: LoginRequest): Promise<LoginResponse> {
+  return apiRequest<LoginResponse>("/auth/login", {
+    method: "POST",
+    body: payload,
+    requiresAuth: false,
+  });
 }
