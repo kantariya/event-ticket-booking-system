@@ -197,7 +197,7 @@ describe("AdminDashboardPage and AdminEventsPage", () => {
     });
 
     // Attempt delete on evt-1 -> 409 conflict displayed in dialog
-    await user.click(screen.getAllByRole("button", { name: /^delete$/i })[0]!);
+    await user.click(screen.getAllByRole("button", { name: /delete rock night/i })[0]!);
     let dialog = screen.getByRole("dialog");
     expect(within(dialog).getByText(/permanent/i)).toBeInTheDocument();
     await user.click(within(dialog).getByRole("button", { name: /delete event/i }));
@@ -211,7 +211,7 @@ describe("AdminDashboardPage and AdminEventsPage", () => {
     await user.click(within(dialog).getByRole("button", { name: /^cancel$/i }));
 
     // Delete evt-2 -> 204 success and removed from list
-    await user.click(screen.getAllByRole("button", { name: /^delete$/i })[2]!);
+    await user.click(screen.getAllByRole("button", { name: /delete sold out derby/i })[0]!);
     dialog = screen.getByRole("dialog");
     await user.click(within(dialog).getByRole("button", { name: /delete event/i }));
 
