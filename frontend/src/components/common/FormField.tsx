@@ -21,14 +21,11 @@ export function FormField({
     <div className="space-y-1.5">
       <label
         htmlFor={id}
-        className="block text-sm font-medium text-text-primary"
+        className={`block text-sm font-medium text-text-primary ${
+          required ? "after:ml-1 after:text-error after:content-['*']" : ""
+        }`}
       >
         {label}
-        {required ? (
-          <span className="ml-1 text-error" aria-hidden="true">
-            *
-          </span>
-        ) : null}
       </label>
       {children}
       {hint && !error ? (
