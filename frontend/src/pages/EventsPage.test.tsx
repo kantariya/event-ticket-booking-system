@@ -209,7 +209,7 @@ describe("EventsPage discovery and search", () => {
       );
     });
 
-    await user.click(screen.getByRole("button", { name: /filters/i }));
+    await user.click(screen.getByRole("button", { name: /^filters/i }));
     await user.type(screen.getByLabelText(/venue/i), "Grand");
     await user.type(screen.getByLabelText(/min price/i), "100");
     await user.type(screen.getByLabelText(/max price/i), "50");
